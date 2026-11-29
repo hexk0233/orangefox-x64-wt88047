@@ -1,0 +1,141 @@
+name: Build recovery (wt88047_64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'OFox minimal-manifest branch: 9.0 (default) / 8.1 / 10.0'
+        required: true
+        default: '9.0'
+      target:
+        description: 'make target'
+        required: true
+        default: 'recoveryimage'
+      device_name:
+        description: 'lunch product'
+        required: true
+        default: 'fox_wt88047_64'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show tree
+        run: |
+          pwd; ls -la
+          ls -la device/wingtech/wt88047_64 | head
+
+      - name: Free disk space
+        uses: rokibhasansagar/slimhub_actions@main
+
+      - name: Swapfile (optional)
+        continue-on-error: true
+        run: |
+          if swapon --show | grep -q swapfile; then
+            echo "runner already has /swapfile"
+          else
+            sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
+            sudo chmod 600 /swapfile; sudo mkswap /swapfile; sudo swapon /swapfile
+          fi
+          free -m; df -h /
+
+      - name: Build environment
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y git aria2 curl ccache python3 rsync zip openjdk-8-jdk || sudo apt-get install -y git aria2 curl ccache python3 rsync zip openjdk-11-jdk
+          git config --global url."https://gitlab.com/".insteadOf "git@gitlab.com:"
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git clone --depth=1 https://gitlab.com/OrangeFox/misc/scripts
+          sudo bash scripts/setup/android_build_env.sh || true
+          if ! command -v repo >/dev/null; then
+            mkdir -p "$HOME/bin"
+            git clone --depth=1 https://gerrit.googlesource.com/git-repo "$HOME/bin/git-repo-dir"
+            ln -sf "$HOME/bin/git-repo-dir/repo" "$HOME/bin/repo"
+          fi
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          java -version || true
+
+      - name: Sync OrangeFox sources
+        id: sync
+        env:
+          IN_BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          B="$IN_BRANCH"
+          case "$B" in 9.0|8.1|10.0) ;; *) echo "unsupported branch $B"; exit 1 ;; esac
+          echo "branch=$B" >> "$GITHUB_OUTPUT"
+          mkdir -p "$GITHUB_WORKSPACE/trees"
+          git clone --depth=1 https://gitlab.com/SUFandom/orange-fox-legacy
+          cd orange-fox-legacy
+          chmod +x orangefox_sync.sh
+          ./orangefox_sync.sh --branch "$B" --path "$GITHUB_WORKSPACE/trees"
+          ROOT="$GITHUB_WORKSPACE/trees"
+          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          test -f "$ROOT/build/envsetup.sh" || { echo "sync produced no build tree"; ls -la "$GITHUB_WORKSPACE/trees"; find "$GITHUB_WORKSPACE/trees" -maxdepth 3 -name envsetup.sh; exit 1; }
+          du -sh "$ROOT"
+
+      - name: Install device tree
+        run: |
+          set -euxo pipefail
+          B='${{ steps.sync.outputs.branch }}'
+          D="${{ steps.sync.outputs.root }}"
+          test -d "$D" || { echo "no $D"; ls -la "$GITHUB_WORKSPACE"; exit 1; }
+          mkdir -p "$D/device/wingtech"
+          cp -a "$GITHUB_WORKSPACE/device/wingtech/wt88047_64" "$D/device/wingtech/wt88047_64"
+          du -sh "$D/device/wingtech/wt88047_64"
+          ls -la "$D/device/wingtech/wt88047_64"
+
+      - name: Fix libresetprop (temporary, no magisk prop override)
+        run: |
+          set -euxo pipefail
+          R="${{ steps.sync.outputs.root }}"
+          mkdir -p "$R/external/magisk-prebuilt/include"
+          # 若清单里没带这个工程，就补一个空壳，保证 include 路径存在
+          if [ ! -f "$R/external/magisk-prebuilt/Android.mk" ]; then
+            printf 'LOCAL_PATH := $(call my-dir)\ninclude $(CLEAR_VARS)\nLOCAL_MODULE := libresetprop_stub\nLOCAL_SRC_FILES := resetprop_stub.c\ninclude $(BUILD_STATIC_LIBRARY)\n' > "$R/external/magisk-prebuilt/Android.mk"
+            printf 'int resetprop_stub_anchor;\n' > "$R/external/magisk-prebuilt/resetprop_stub.c"
+          fi
+          # 核心：从 recovery 的依赖里摘掉 libresetprop（R11.1 的 magisk 属性覆盖暂时不用）
+          M="$R/bootable/recovery/Android.mk"
+          sed -i '/LOCAL_SHARED_LIBRARIES += libresetprop/d; /external\/magisk-prebuilt\/include/d; /-DTW_INCLUDE_LIBRESETPROP/d' "$M"
+          grep -n 'resetprop' "$M" | head -20 || true
+
+      - name: Build
+        run: |
+          set -uo pipefail
+          B='${{ steps.sync.outputs.branch }}'
+          cd "${{ steps.sync.outputs.root }}"
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export LC_ALL=C
+          export FOX_BUILD_DEVICE=wt88047_64
+          export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER=1
+          set +u
+          source build/envsetup.sh
+          lunch '${{ inputs.device_name }}-eng'
+          { mka adbd '${{ inputs.target }}' -j"$(nproc --all)"; echo "MAKE_EXIT=$?"; } 2>&1 | tee build.log
+          ls -la out/target/product/*/ || true
+
+      - name: Collect output
+        if: always()
+        run: |
+          mkdir -p /tmp/out
+          find "$GITHUB_WORKSPACE"/trees/out/target/product -maxdepth 3 -type f \( -name '*.img' -o -name '*.zip' \) -exec cp -v {} /tmp/out/ \; 2>/dev/null || true
+          cp -v "$GITHUB_WORKSPACE"/trees/build.log /tmp/out/ 2>/dev/null || true
+          ls -la /tmp/out
+
+      - name: Upload recovery
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wt88047_64-recovery
+          path: /tmp/out/
+          if-no-files-found: warn

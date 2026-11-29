@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       branch:
-        description: 'Manifest branch for OrangeFox (blank = auto-pick: 9.0 > 10.0 > 8.1)'
-        required: false
-        default: ''
+        description: 'OFox minimal-manifest branch: 9.0 (default) / 8.1 / 10.0'
+        required: true
+        default: '9.0'
       target:
         description: 'make target'
         required: true
@@ -26,6 +26,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Show tree
+        run: |
+          pwd; ls -la
+          ls -la device/wingtech/wt88047_64 | head
+
       - name: Free disk space
         uses: rokibhasansagar/slimhub_actions@main
 
@@ -38,16 +43,26 @@ jobs:
             sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
             sudo chmod 600 /swapfile; sudo mkswap /swapfile; sudo swapon /swapfile
           fi
-          free -m; df -h / /tmp
+          free -m; df -h /
 
       - name: Build environment
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
+          set -e
           sudo apt-get update
-          sudo apt-get install -y git aria2 curl ccache python3 rsync zip
+          sudo apt-get install -y git aria2 curl ccache python3 rsync zip openjdk-8-jdk || sudo apt-get install -y git aria2 curl ccache python3 rsync zip openjdk-11-jdk
+          git config --global url."https://gitlab.com/".insteadOf "git@gitlab.com:"
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
           git clone --depth=1 https://gitlab.com/OrangeFox/misc/scripts
           sudo bash scripts/setup/android_build_env.sh || true
-          (command -v java >/dev/null && java -version) || true
-          sudo apt-get install -y openjdk-8-jdk 2>/dev/null || sudo apt-get install -y openjdk-11-jdk
+          if ! command -v repo >/dev/null; then
+            mkdir -p "$HOME/bin"
+            git clone --depth=1 https://gerrit.googlesource.com/git-repo "$HOME/bin/git-repo-dir"
+            ln -sf "$HOME/bin/git-repo-dir/repo" "$HOME/bin/repo"
+          fi
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          java -version || true
 
       - name: Sync OrangeFox sources
         id: sync
@@ -55,50 +70,49 @@ jobs:
           IN_BRANCH: ${{ inputs.branch }}
         run: |
           set -euo pipefail
-          git clone --depth=1 https://gitlab.com/SUFandom/orange-fox-legacy
           B="$IN_BRANCH"
-          if [ -z "$B" ]; then
-            for c in 9.0 10.0 8.1 11.0; do
-              if git ls-remote --exit-code --heads https://gitlab.com/SUFandom/orange-fox-legacy "refs/heads/$c" >/dev/null 2>&1; then B="$c"; break; fi
-            done
-          fi
-          echo "using manifest branch: $B"
-          [ -n "$B" ] || { echo "no usable branch"; exit 1; }
+          case "$B" in 9.0|8.1|10.0) ;; *) echo "unsupported branch $B"; exit 1 ;; esac
           echo "branch=$B" >> "$GITHUB_OUTPUT"
+          git clone --depth=1 https://gitlab.com/SUFandom/orange-fox-legacy
           cd orange-fox-legacy
-          ./orangefox_sync.sh --branch "$B" --path "$OLDPWD/fox_$B"
-          cd ..
-          test -d "fox_$B/build" || { echo "sync produced no build tree"; ls -la; exit 1; }
+          chmod +x orangefox_sync.sh
+          ./orangefox_sync.sh --branch "$B" --path "$GITHUB_WORKSPACE"
+          cd "$GITHUB_WORKSPACE"
+          echo "--- workspace after sync"; ls -la
+          test -d "fox_$B/build" || { echo "sync produced no build tree"; find . -maxdepth 2 -name envsetup.sh; exit 1; }
 
       - name: Install device tree
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           B='${{ steps.sync.outputs.branch }}'
-          cp -a "$GITHUB_WORKSPACE/device" "fox_$B/device"
-          ls -la "fox_$B/device/wingtech/wt88047_64"
-          ls -la "fox_$B/device/wingtech/wt88047_64/prebuilt"
+          D="$GITHUB_WORKSPACE/fox_$B"
+          test -d "$D" || { echo "no $D"; ls -la "$GITHUB_WORKSPACE"; exit 1; }
+          mkdir -p "$D/device/wingtech"
+          cp -a "$GITHUB_WORKSPACE/device/wingtech/wt88047_64" "$D/device/wingtech/wt88047_64"
+          du -sh "$D/device/wingtech/wt88047_64"
+          ls -la "$D/device/wingtech/wt88047_64"
 
       - name: Build
         run: |
           set -uo pipefail
           B='${{ steps.sync.outputs.branch }}'
-          cd "fox_$B"
+          cd "$GITHUB_WORKSPACE/fox_$B"
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
           export FOX_BUILD_DEVICE=wt88047_64
           export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER=1
-          export FOX_VANILLA_BUILD=1
+          set +u
           source build/envsetup.sh
           lunch '${{ inputs.device_name }}-eng'
-          { mka adbd '${{ inputs.target }}' -j"$(nproc --all)"; echo "EXIT=$?"; } 2>&1 | tee build.log
+          { mka adbd '${{ inputs.target }}' -j"$(nproc --all)"; echo "MAKE_EXIT=$?"; } 2>&1 | tee build.log
           ls -la out/target/product/*/ || true
 
       - name: Collect output
         if: always()
         run: |
           mkdir -p /tmp/out
-          find fox_*/out/target/product -maxdepth 2 -type f \( -name '*.img' -o -name '*.zip' -o -name '*.log' \) -exec cp -v {} /tmp/out/ \; 2>/dev/null || true
-          cp -v fox_*/build.log /tmp/out/ 2>/dev/null || true
+          find "$GITHUB_WORKSPACE"/fox_*/out/target/product -maxdepth 3 -type f \( -name '*.img' -o -name '*.zip' \) -exec cp -v {} /tmp/out/ \; 2>/dev/null || true
+          cp -v "$GITHUB_WORKSPACE"/fox_*/build.log /tmp/out/ 2>/dev/null || true
           ls -la /tmp/out
 
       - name: Upload recovery

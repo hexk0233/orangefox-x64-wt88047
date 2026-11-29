@@ -94,6 +94,21 @@ jobs:
           du -sh "$D/device/wingtech/wt88047_64"
           ls -la "$D/device/wingtech/wt88047_64"
 
+      - name: Fix libresetprop (temporary, no magisk prop override)
+        run: |
+          set -euxo pipefail
+          R="${{ steps.sync.outputs.root }}"
+          mkdir -p "$R/external/magisk-prebuilt/include"
+          # 若清单里没带这个工程，就补一个空壳，保证 include 路径存在
+          if [ ! -f "$R/external/magisk-prebuilt/Android.mk" ]; then
+            printf 'LOCAL_PATH := $(call my-dir)\ninclude $(CLEAR_VARS)\nLOCAL_MODULE := libresetprop_stub\nLOCAL_SRC_FILES := resetprop_stub.c\ninclude $(BUILD_STATIC_LIBRARY)\n' > "$R/external/magisk-prebuilt/Android.mk"
+            printf 'int resetprop_stub_anchor;\n' > "$R/external/magisk-prebuilt/resetprop_stub.c"
+          fi
+          # 核心：从 recovery 的依赖里摘掉 libresetprop（R11.1 的 magisk 属性覆盖暂时不用）
+          M="$R/bootable/recovery/Android.mk"
+          sed -i '/LOCAL_SHARED_LIBRARIES += libresetprop/d; /external\/magisk-prebuilt\/include/d; /-DTW_INCLUDE_LIBRESETPROP/d' "$M"
+          grep -n 'resetprop' "$M" | head -20 || true
+
       - name: Build
         run: |
           set -uo pipefail

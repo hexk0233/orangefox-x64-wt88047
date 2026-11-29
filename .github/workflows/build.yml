@@ -1,0 +1,105 @@
+name: Build recovery (wt88047_64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Manifest branch for OrangeFox (blank = auto-pick: 9.0 > 10.0 > 8.1)'
+        required: false
+        default: ''
+      target:
+        description: 'make target'
+        required: true
+        default: 'recoveryimage'
+      device_name:
+        description: 'lunch product'
+        required: true
+        default: 'fox_wt88047_64'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 240
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        uses: rokibhasansagar/slimhub_actions@main
+
+      - name: Swapfile
+        run: |
+          sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
+          sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+          df -h / /tmp
+
+      - name: Build environment
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git aria2 curl ccache python3 rsync zip
+          git clone --depth=1 https://gitlab.com/OrangeFox/misc/scripts
+          sudo bash scripts/setup/android_build_env.sh || true
+          (command -v java >/dev/null && java -version) || true
+          sudo apt-get install -y openjdk-8-jdk 2>/dev/null || sudo apt-get install -y openjdk-11-jdk
+
+      - name: Sync OrangeFox sources
+        id: sync
+        env:
+          IN_BRANCH: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          git clone --depth=1 https://gitlab.com/SUFandom/orange-fox-legacy
+          B="$IN_BRANCH"
+          if [ -z "$B" ]; then
+            for c in 9.0 10.0 8.1 11.0; do
+              if git ls-remote --exit-code --heads https://gitlab.com/SUFandom/orange-fox-legacy "refs/heads/$c" >/dev/null 2>&1; then B="$c"; break; fi
+            done
+          fi
+          echo "using manifest branch: $B"
+          [ -n "$B" ] || { echo "no usable branch"; exit 1; }
+          echo "branch=$B" >> "$GITHUB_OUTPUT"
+          cd orange-fox-legacy
+          ./orangefox_sync.sh --branch "$B" --path "$OLDPWD/fox_$B"
+          cd ..
+          test -d "fox_$B/build" || { echo "sync produced no build tree"; ls -la; exit 1; }
+
+      - name: Install device tree
+        run: |
+          set -euo pipefail
+          B='${{ steps.sync.outputs.branch }}'
+          cp -a "$GITHUB_WORKSPACE/device" "fox_$B/device"
+          ls -la "fox_$B/device/wingtech/wt88047_64"
+          ls -la "fox_$B/device/wingtech/wt88047_64/prebuilt"
+
+      - name: Build
+        run: |
+          set -uo pipefail
+          B='${{ steps.sync.outputs.branch }}'
+          cd "fox_$B"
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export LC_ALL=C
+          export FOX_BUILD_DEVICE=wt88047_64
+          export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER=1
+          export FOX_VANILLA_BUILD=1
+          source build/envsetup.sh
+          lunch '${{ inputs.device_name }}-eng'
+          { mka adbd '${{ inputs.target }}' -j"$(nproc --all)"; echo "EXIT=$?"; } 2>&1 | tee build.log
+          ls -la out/target/product/*/ || true
+
+      - name: Collect output
+        if: always()
+        run: |
+          mkdir -p /tmp/out
+          find fox_*/out/target/product -maxdepth 2 -type f \( -name '*.img' -o -name '*.zip' -o -name '*.log' \) -exec cp -v {} /tmp/out/ \; 2>/dev/null || true
+          cp -v fox_*/build.log /tmp/out/ 2>/dev/null || true
+          ls -la /tmp/out
+
+      - name: Upload recovery
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wt88047_64-recovery
+          path: /tmp/out/
+          if-no-files-found: warn

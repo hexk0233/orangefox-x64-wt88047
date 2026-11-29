@@ -29,11 +29,16 @@ jobs:
       - name: Free disk space
         uses: rokibhasansagar/slimhub_actions@main
 
-      - name: Swapfile
+      - name: Swapfile (optional)
+        continue-on-error: true
         run: |
-          sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
-          sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
-          df -h / /tmp
+          if swapon --show | grep -q swapfile; then
+            echo "runner already has /swapfile"
+          else
+            sudo fallocate -l 8G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=8192
+            sudo chmod 600 /swapfile; sudo mkswap /swapfile; sudo swapon /swapfile
+          fi
+          free -m; df -h / /tmp
 
       - name: Build environment
         run: |

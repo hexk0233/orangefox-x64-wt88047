@@ -78,7 +78,7 @@ jobs:
           cd orange-fox-legacy
           chmod +x orangefox_sync.sh
           ./orangefox_sync.sh --branch "$B" --path "$GITHUB_WORKSPACE/trees"
-          ROOT="$GITHUB_WORKSPACE/trees/fox_$B"
+          ROOT="$GITHUB_WORKSPACE/trees"
           echo "root=$ROOT" >> "$GITHUB_OUTPUT"
           test -f "$ROOT/build/envsetup.sh" || { echo "sync produced no build tree"; ls -la "$GITHUB_WORKSPACE/trees"; find "$GITHUB_WORKSPACE/trees" -maxdepth 3 -name envsetup.sh; exit 1; }
           du -sh "$ROOT"
@@ -113,8 +113,8 @@ jobs:
         if: always()
         run: |
           mkdir -p /tmp/out
-          find "$GITHUB_WORKSPACE"/trees/fox_*/out/target/product -maxdepth 3 -type f \( -name '*.img' -o -name '*.zip' \) -exec cp -v {} /tmp/out/ \; 2>/dev/null || true
-          cp -v "$GITHUB_WORKSPACE"/trees/fox_*/build.log /tmp/out/ 2>/dev/null || true
+          find "$GITHUB_WORKSPACE"/trees/out/target/product -maxdepth 3 -type f \( -name '*.img' -o -name '*.zip' \) -exec cp -v {} /tmp/out/ \; 2>/dev/null || true
+          cp -v "$GITHUB_WORKSPACE"/trees/build.log /tmp/out/ 2>/dev/null || true
           ls -la /tmp/out
 
       - name: Upload recovery

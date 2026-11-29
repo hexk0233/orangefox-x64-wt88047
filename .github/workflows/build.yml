@@ -73,19 +73,21 @@ jobs:
           B="$IN_BRANCH"
           case "$B" in 9.0|8.1|10.0) ;; *) echo "unsupported branch $B"; exit 1 ;; esac
           echo "branch=$B" >> "$GITHUB_OUTPUT"
+          mkdir -p "$GITHUB_WORKSPACE/trees"
           git clone --depth=1 https://gitlab.com/SUFandom/orange-fox-legacy
           cd orange-fox-legacy
           chmod +x orangefox_sync.sh
-          ./orangefox_sync.sh --branch "$B" --path "$GITHUB_WORKSPACE"
-          cd "$GITHUB_WORKSPACE"
-          echo "--- workspace after sync"; ls -la
-          test -d "fox_$B/build" || { echo "sync produced no build tree"; find . -maxdepth 2 -name envsetup.sh; exit 1; }
+          ./orangefox_sync.sh --branch "$B" --path "$GITHUB_WORKSPACE/trees"
+          ROOT="$GITHUB_WORKSPACE/trees/fox_$B"
+          echo "root=$ROOT" >> "$GITHUB_OUTPUT"
+          test -f "$ROOT/build/envsetup.sh" || { echo "sync produced no build tree"; ls -la "$GITHUB_WORKSPACE/trees"; find "$GITHUB_WORKSPACE/trees" -maxdepth 3 -name envsetup.sh; exit 1; }
+          du -sh "$ROOT"
 
       - name: Install device tree
         run: |
           set -euxo pipefail
           B='${{ steps.sync.outputs.branch }}'
-          D="$GITHUB_WORKSPACE/fox_$B"
+          D="${{ steps.sync.outputs.root }}"
           test -d "$D" || { echo "no $D"; ls -la "$GITHUB_WORKSPACE"; exit 1; }
           mkdir -p "$D/device/wingtech"
           cp -a "$GITHUB_WORKSPACE/device/wingtech/wt88047_64" "$D/device/wingtech/wt88047_64"
@@ -96,7 +98,7 @@ jobs:
         run: |
           set -uo pipefail
           B='${{ steps.sync.outputs.branch }}'
-          cd "$GITHUB_WORKSPACE/fox_$B"
+          cd "${{ steps.sync.outputs.root }}"
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
           export FOX_BUILD_DEVICE=wt88047_64
@@ -111,8 +113,8 @@ jobs:
         if: always()
         run: |
           mkdir -p /tmp/out
-          find "$GITHUB_WORKSPACE"/fox_*/out/target/product -maxdepth 3 -type f \( -name '*.img' -o -name '*.zip' \) -exec cp -v {} /tmp/out/ \; 2>/dev/null || true
-          cp -v "$GITHUB_WORKSPACE"/fox_*/build.log /tmp/out/ 2>/dev/null || true
+          find "$GITHUB_WORKSPACE"/trees/fox_*/out/target/product -maxdepth 3 -type f \( -name '*.img' -o -name '*.zip' \) -exec cp -v {} /tmp/out/ \; 2>/dev/null || true
+          cp -v "$GITHUB_WORKSPACE"/trees/fox_*/build.log /tmp/out/ 2>/dev/null || true
           ls -la /tmp/out
 
       - name: Upload recovery

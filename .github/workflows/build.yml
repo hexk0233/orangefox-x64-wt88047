@@ -98,10 +98,21 @@ jobs:
           du -sh "$D/device/wingtech/wt88047_64"
           ls -la "$D/device/wingtech/wt88047_64"
 
-      - name: Fix libresetprop (temporary, no magisk prop override)
+      - name: Prepare tree (OFox vendor + libresetprop)
         run: |
           set -euxo pipefail
           R="${{ steps.sync.outputs.root }}"
+          # sync 脚本在 <10 分支上用 git clone -b master 拉 vendor/recovery，但该仓库已没有 master，
+          # 会静默失败（只打印“Failed to clone”），这里按可用分支重试。
+          if [ ! -f "$R/vendor/recovery/OrangeFox.sh" ]; then
+            for ref in legacy fox_11.0 fox_10.0 main; do
+              rm -rf "$R/vendor/recovery"
+              if git clone --depth=1 -b "$ref" https://gitlab.com/OrangeFox/vendor/recovery.git "$R/vendor/recovery" 2>/dev/null; then
+                echo "vendor/recovery branch: $ref"; break
+              fi
+            done
+          fi
+          test -f "$R/vendor/recovery/OrangeFox.sh"
           # 核心：从 recovery 的依赖里摘掉 libresetprop（R11.1 的 magisk 属性覆盖暂时不用）
           M="$R/bootable/recovery/Android.mk"
           sed -i '/LOCAL_SHARED_LIBRARIES += libresetprop/d; /external\/magisk-prebuilt\/include/d; /-DTW_INCLUDE_LIBRESETPROP/d' "$M"

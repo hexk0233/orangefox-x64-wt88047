@@ -52,6 +52,10 @@ jobs:
           set -e
           sudo apt-get update
           sudo apt-get install -y git aria2 curl ccache python3 rsync zip openjdk-8-jdk || sudo apt-get install -y git aria2 curl ccache python3 rsync zip openjdk-11-jdk
+          # android-9（AOSP 9.0）的 build/make 仍是 python2 脚本（check_radio_versions.py 等）
+          sudo apt-get install -y python2 python2.7 || true
+          sudo ln -sf /usr/bin/python2.7 /usr/local/bin/python
+          python --version; python3 --version
           git config --global url."https://gitlab.com/".insteadOf "git@gitlab.com:"
           git config --global url."https://github.com/".insteadOf "git@github.com:"
           git clone --depth=1 https://gitlab.com/OrangeFox/misc/scripts
@@ -98,16 +102,13 @@ jobs:
         run: |
           set -euxo pipefail
           R="${{ steps.sync.outputs.root }}"
-          mkdir -p "$R/external/magisk-prebuilt/include"
-          # 若清单里没带这个工程，就补一个空壳，保证 include 路径存在
-          if [ ! -f "$R/external/magisk-prebuilt/Android.mk" ]; then
-            printf 'LOCAL_PATH := $(call my-dir)\ninclude $(CLEAR_VARS)\nLOCAL_MODULE := libresetprop_stub\nLOCAL_SRC_FILES := resetprop_stub.c\ninclude $(BUILD_STATIC_LIBRARY)\n' > "$R/external/magisk-prebuilt/Android.mk"
-            printf 'int resetprop_stub_anchor;\n' > "$R/external/magisk-prebuilt/resetprop_stub.c"
-          fi
           # 核心：从 recovery 的依赖里摘掉 libresetprop（R11.1 的 magisk 属性覆盖暂时不用）
           M="$R/bootable/recovery/Android.mk"
           sed -i '/LOCAL_SHARED_LIBRARIES += libresetprop/d; /external\/magisk-prebuilt\/include/d; /-DTW_INCLUDE_LIBRESETPROP/d' "$M"
           grep -n 'resetprop' "$M" | head -20 || true
+          test -f "$R/build/envsetup.sh"
+          test -d "$R/bootable/recovery"
+          ls "$R/device" | head
 
       - name: Build
         run: |

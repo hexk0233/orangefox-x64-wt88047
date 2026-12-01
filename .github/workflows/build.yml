@@ -29,7 +29,7 @@ jobs:
       - name: Show tree
         run: |
           pwd; ls -la
-          ls -la device/wingtech/wt88047_64 | head
+          DD="$(echo "${{ inputs.device_name }}" | sed "s/^fox_//")"; echo "tree dir: $DD"; ls -la "device/wingtech/$DD" | head
 
       - name: Free disk space
         uses: rokibhasansagar/slimhub_actions@main
@@ -94,9 +94,11 @@ jobs:
           D="${{ steps.sync.outputs.root }}"
           test -d "$D" || { echo "no $D"; ls -la "$GITHUB_WORKSPACE"; exit 1; }
           mkdir -p "$D/device/wingtech"
-          cp -a "$GITHUB_WORKSPACE/device/wingtech/wt88047_64" "$D/device/wingtech/wt88047_64"
-          du -sh "$D/device/wingtech/wt88047_64"
-          ls -la "$D/device/wingtech/wt88047_64"
+          DD="$(echo "${{ inputs.device_name }}" | sed "s/^fox_//")"
+          mkdir -p "$D/device/wingtech/$DD"
+          cp -a "$GITHUB_WORKSPACE/device/wingtech/$DD/." "$D/device/wingtech/$DD/"
+          du -sh "$D/device/wingtech/$DD"
+          ls -la "$D/device/wingtech/$DD"
 
       - name: Prepare tree (OFox vendor + libresetprop)
         run: |
@@ -128,7 +130,7 @@ jobs:
           cd "${{ steps.sync.outputs.root }}"
           export ALLOW_MISSING_DEPENDENCIES=true
           export LC_ALL=C
-          export FOX_BUILD_DEVICE=wt88047_64
+          export FOX_BUILD_DEVICE="$(echo '${{ inputs.device_name }}' | sed 's/^fox_//')"
           export FOX_USE_TWRP_RECOVERY_IMAGE_BUILDER=1
           set +u
           source build/envsetup.sh
@@ -148,6 +150,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: wt88047_64-recovery
+          name: ${{ inputs.device_name }}-recovery
           path: /tmp/out/
           if-no-files-found: warn

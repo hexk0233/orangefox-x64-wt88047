@@ -36,16 +36,21 @@ jobs:
           set -eux
           cd "$HOME/kernel"
           python3 - <<"PY"
-          import re
-          d="arch/arm/boot/dts/qcom/msm-pm8916-wt88047.dtsi"
-          t=open(d).read()
-          if "qpnp-rtc-write" not in t:
-              t=t.replace("qcom,qpnp-rtc-alarm-pwrup = <1>;","qcom,qpnp-rtc-alarm-pwrup = <1>;\n\t\t\tqcom,qpnp-rtc-write = <1>;",1)
-              open(d,"w").write(t); print("patched rtc-write")
-          b="arch/arm/boot/dts/qcom/msm8916-wt88047.dts"
-          u=open(b).read()
-          u2=re.sub(r"qcom,thermal-mitigation\s*=\s*<1500 700 600 0>","qcom,thermal-mitigation = <1500 1000 800 0>",u)
-          if u2!=u: open(b,"w").write(u2); print("patched thermal-mitigation")
+          import os,re
+          def walk(root):
+              for d,_,fs in os.walk(root):
+                  for f in fs:
+                      if f.endswith(('.dts','.dtsi')): yield os.path.join(d,f)
+          rtc=0; therm=0
+          for p in list(walk('arch/arm/boot/dts'))+list(walk('arch/arm64/boot/dts')):
+              t=open(p,encoding='utf-8',errors='ignore').read(); o=t
+              if 'qpnp-rtc-write' not in t and 'qcom,qpnp-rtc-alarm-pwrup' in t:
+                  t=re.sub(r'(qcom,qpnp-rtc-alarm-pwrup\s*=\s*<1>;)', r'\1\n\t\t\tqcom,qpnp-rtc-write = <1>;', t, count=1); rtc+=1
+              if 'qcom,thermal-mitigation = <1500 700 600 0>' in t:
+                  t=t.replace('qcom,thermal-mitigation = <1500 700 600 0>','qcom,thermal-mitigation = <1500 1000 800 0>',1); therm+=1
+              if t!=o: open(p,'w').write(t)
+          print('rtc patched files:',rtc,'thermal patched files:',therm)
+          assert rtc>=1 and therm>=1, 'patch targets not found'
           PY
           grep -q FT5X06_GESTURE arch/arm64/configs/reborn_wt88047_64_defconfig || echo CONFIG_TOUCHSCREEN_FT5X06_GESTURE=y >> arch/arm64/configs/reborn_wt88047_64_defconfig
           git diff --stat | cat

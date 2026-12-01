@@ -143,8 +143,8 @@ jobs:
           export ARCH=arm SUBARCH=arm CROSS_COMPILE="$HOME/tc/bin/$KC_PREFIX"
           "${CROSS_COMPILE}gcc" --version | head -1
           mkdir -p "$HOME/kout"
-          make O="$HOME/kout" "$KC_DEFCONFIG"
-          make O="$HOME/kout" -j"$(nproc --all)" zImage
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" "$KC_DEFCONFIG"
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" zImage
           ls -l "$HOME/kout/arch/arm/boot/zImage"
           R="${{ steps.sync.outputs.root }}"
           DD="$(echo '${{ inputs.device_name }}' | sed 's/^fox_//')"
@@ -167,8 +167,8 @@ jobs:
           export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/$KC_PREFIX"
           "${CROSS_COMPILE}gcc" --version | head -1
           mkdir -p "$HOME/kout"
-          make O="$HOME/kout" "$KC_DEFCONFIG"
-          make O="$HOME/kout" -j"$(nproc --all)" Image.gz
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" "$KC_DEFCONFIG"
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" Image.gz
           ls -l "$HOME/kout/arch/arm64/boot/Image.gz"
           R="${{ steps.sync.outputs.root }}"
           DD="$(echo '${{ inputs.device_name }}' | sed 's/^fox_//')"

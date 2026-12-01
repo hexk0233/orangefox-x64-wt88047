@@ -1,0 +1,2 @@
+add_lunch_combo fox_wt88047_32-eng
+add_lunch_combo fox_wt88047_32-userdebug

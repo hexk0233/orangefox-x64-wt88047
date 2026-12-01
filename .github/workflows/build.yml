@@ -140,19 +140,6 @@ jobs:
           git clone --depth=1 "$KC_TC" "$HOME/tc"
           git clone --depth=1 -b "$KC_BRANCH" "$KC_REPO" "$HOME/kernel"
           cd "$HOME/kernel"
-          python3 - <<"PY"
-import re
-d="arch/arm/boot/dts/qcom/msm-pm8916-wt88047.dtsi"
-t=open(d).read()
-if "qpnp-rtc-write" not in t:
-    t=t.replace("qcom,qpnp-rtc-alarm-pwrup = <1>;","qcom,qpnp-rtc-alarm-pwrup = <1>;\n\t\t\tqcom,qpnp-rtc-write = <1>;",1)
-    open(d,"w").write(t); print("patched rtc-write")
-b="arch/arm/boot/dts/qcom/msm8916-wt88047.dts"
-u=open(b).read()
-u2=re.sub(r"qcom,thermal-mitigation\s*=\s*<1500 700 600 0>","qcom,thermal-mitigation = <1500 1000 800 0>",u)
-if u2!=u: open(b,"w").write(u2); print("patched thermal-mitigation")
-PY
-          grep -q FT5X06_GESTURE arch/arm64/configs/reborn_wt88047_64_defconfig || echo CONFIG_TOUCHSCREEN_FT5X06_GESTURE=y >> arch/arm64/configs/reborn_wt88047_64_defconfig
           export ARCH=arm SUBARCH=arm CROSS_COMPILE="$HOME/tc/bin/$KC_PREFIX"
           "${CROSS_COMPILE}gcc" --version | head -1
           mkdir -p "$HOME/kout"
@@ -177,6 +164,19 @@ PY
           git clone --depth=1 "$KC_TC" "$HOME/tc"
           git clone --depth=1 -b "$KC_BRANCH" "$KC_REPO" "$HOME/kernel"
           cd "$HOME/kernel"
+          python3 - <<"PY"
+          import re
+          d="arch/arm/boot/dts/qcom/msm-pm8916-wt88047.dtsi"
+          t=open(d).read()
+          if "qpnp-rtc-write" not in t:
+              t=t.replace("qcom,qpnp-rtc-alarm-pwrup = <1>;","qcom,qpnp-rtc-alarm-pwrup = <1>;\n\t\t\tqcom,qpnp-rtc-write = <1>;",1)
+              open(d,"w").write(t); print("patched rtc-write")
+          b="arch/arm/boot/dts/qcom/msm8916-wt88047.dts"
+          u=open(b).read()
+          u2=re.sub(r"qcom,thermal-mitigation\s*=\s*<1500 700 600 0>","qcom,thermal-mitigation = <1500 1000 800 0>",u)
+          if u2!=u: open(b,"w").write(u2); print("patched thermal")
+          PY
+          grep -q FT5X06_GESTURE arch/arm64/configs/reborn_wt88047_64_defconfig || echo CONFIG_TOUCHSCREEN_FT5X06_GESTURE=y >> arch/arm64/configs/reborn_wt88047_64_defconfig
           export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/$KC_PREFIX"
           "${CROSS_COMPILE}gcc" --version | head -1
           mkdir -p "$HOME/kout"
@@ -187,10 +187,10 @@ PY
           DD="$(echo '${{ inputs.device_name }}' | sed 's/^fox_//')"
           cp -f "$HOME/kout/arch/arm64/boot/Image.gz" "$R/device/wingtech/$DD/prebuilt/kernel"
           make O="$HOME/kout" ARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/$KC_PREFIX" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" dtbs
-          ls "$HOME/kout/arch/arm64/boot/dts/qcom/" | grep -i dtb | head -20
+          ls "$HOME/kout/arch/arm64/boot/dts/" | head -20 || true
           git clone --depth=1 https://github.com/LineageOS/android_system_tools_dtbtool "$HOME/dtbtool"
           gcc -o "$HOME/dtbtool/dtbTool" "$HOME/dtbtool/dtbtool.c"
-          "$HOME/dtbtool/dtbTool" -o "$HOME/kout/dtb.img" -s 2048 "$HOME/kout/arch/arm64/boot/dts/qcom/"
+          "$HOME/dtbtool/dtbTool" -o "$HOME/kout/dtb.img" -s 2048 "$HOME/kout/arch/arm64/boot/dts/"
           ls -l "$HOME/kout/dtb.img"
           cp -f "$HOME/kout/dtb.img" "$R/device/wingtech/$DD/prebuilt/dt.img"
           ls -l "$R/device/wingtech/$DD/prebuilt/"

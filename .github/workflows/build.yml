@@ -16,9 +16,9 @@ on:
         required: true
         default: 'fox_wt88047_64'
       kernel_src:
-        description: 'build kernel from LineageOS source (32-bit): 1=yes, 0=prebuilt in device tree'
+        description: 'kernel_src: prebuilt | arm | arm64'
         required: true
-        default: '1'
+        default: '0'
 
 jobs:
   build:
@@ -127,25 +127,52 @@ jobs:
           test -d "$R/bootable/recovery"
           ls "$R/device" | head
 
-      - name: Build kernel from source (32-bit)
-        if: inputs.kernel_src == '1'
+      - name: Build kernel from source (32-bit ARM)
+        if: inputs.kernel_src == 'arm'
         env:
+          KC_REPO: https://github.com/LineageOS/android_kernel_cyanogen_msm8916
           KC_BRANCH: lineage-15.1
           KC_DEFCONFIG: msm8916_defconfig
+          KC_TC: https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9
+          KC_PREFIX: arm-linux-androideabi-
         run: |
           set -euxo pipefail
-          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 "$HOME/tc-arm"
-          git clone --depth=1 -b "$KC_BRANCH" https://github.com/LineageOS/android_kernel_cyanogen_msm8916 "$HOME/kernel"
+          git clone --depth=1 "$KC_TC" "$HOME/tc"
+          git clone --depth=1 -b "$KC_BRANCH" "$KC_REPO" "$HOME/kernel"
           cd "$HOME/kernel"
-          export ARCH=arm SUBARCH=arm CROSS_COMPILE="$HOME/tc-arm/bin/arm-linux-androideabi-"
+          export ARCH=arm SUBARCH=arm CROSS_COMPILE="$HOME/tc/bin/$KC_PREFIX"
+          "${CROSS_COMPILE}gcc" --version | head -1
           mkdir -p "$HOME/kout"
           make O="$HOME/kout" "$KC_DEFCONFIG"
           make O="$HOME/kout" -j"$(nproc --all)" zImage
           ls -l "$HOME/kout/arch/arm/boot/zImage"
-          "$HOME/tc-arm/bin/arm-linux-androideabi-gcc" --version | head -1
           R="${{ steps.sync.outputs.root }}"
           DD="$(echo '${{ inputs.device_name }}' | sed 's/^fox_//')"
           cp -f "$HOME/kout/arch/arm/boot/zImage" "$R/device/wingtech/$DD/prebuilt/kernel"
+          ls -l "$R/device/wingtech/$DD/prebuilt/"
+
+      - name: Build kernel from source (64-bit ARM)
+        if: inputs.kernel_src == 'arm64'
+        env:
+          KC_REPO: https://github.com/Redmi2BR/android_kernel_wingtech_msm8916_64
+          KC_BRANCH: RebornKernel-O-64
+          KC_DEFCONFIG: lineageos_wt88047_64_defconfig
+          KC_TC: https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9
+          KC_PREFIX: aarch64-linux-android-
+        run: |
+          set -euxo pipefail
+          git clone --depth=1 "$KC_TC" "$HOME/tc"
+          git clone --depth=1 -b "$KC_BRANCH" "$KC_REPO" "$HOME/kernel"
+          cd "$HOME/kernel"
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/$KC_PREFIX"
+          "${CROSS_COMPILE}gcc" --version | head -1
+          mkdir -p "$HOME/kout"
+          make O="$HOME/kout" "$KC_DEFCONFIG"
+          make O="$HOME/kout" -j"$(nproc --all)" Image.gz
+          ls -l "$HOME/kout/arch/arm64/boot/Image.gz"
+          R="${{ steps.sync.outputs.root }}"
+          DD="$(echo '${{ inputs.device_name }}' | sed 's/^fox_//')"
+          cp -f "$HOME/kout/arch/arm64/boot/Image.gz" "$R/device/wingtech/$DD/prebuilt/kernel"
           ls -l "$R/device/wingtech/$DD/prebuilt/"
 
       - name: Build

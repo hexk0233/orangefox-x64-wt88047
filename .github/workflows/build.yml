@@ -134,14 +134,14 @@ jobs:
           KC_DEFCONFIG: msm8916_defconfig
         run: |
           set -euxo pipefail
-          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-eabi-4.9 "$HOME/tc-arm"
+          git clone --depth=1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-linux-androideabi-4.9 "$HOME/tc-arm"
           git clone --depth=1 -b "$KC_BRANCH" https://github.com/LineageOS/android_kernel_cyanogen_msm8916 "$HOME/kernel"
           cd "$HOME/kernel"
-          export ARCH=arm SUBARCH=arm CROSS_COMPILE="$HOME/tc-arm/bin/arm-eabi-"
+          export ARCH=arm SUBARCH=arm CROSS_COMPILE="$HOME/tc-arm/bin/arm-linux-androideabi-"
           make O="$HOME/kout" "$KC_DEFCONFIG"
           make O="$HOME/kout" -j"$(nproc --all)" zImage
           ls -l "$HOME/kout/arch/arm/boot/zImage"
-          "$HOME/tc-arm/bin/arm-eabi-gcc" --version | head -1
+          "$HOME/tc-arm/bin/arm-linux-androideabi-gcc" --version | head -1
           R="${{ steps.sync.outputs.root }}"
           DD="$(echo '${{ inputs.device_name }}' | sed 's/^fox_//')"
           cp -f "$HOME/kout/arch/arm/boot/zImage" "$R/device/wingtech/$DD/prebuilt/kernel"

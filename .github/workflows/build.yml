@@ -156,7 +156,7 @@ jobs:
         env:
           KC_REPO: https://github.com/Redmi2BR/android_kernel_wingtech_msm8916_64
           KC_BRANCH: RebornKernel-O-64
-          KC_DEFCONFIG: lineageos_wt88047_64_defconfig
+          KC_DEFCONFIG: reborn_wt88047_64_defconfig
           KC_TC: https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9
           KC_PREFIX: aarch64-linux-android-
         run: |

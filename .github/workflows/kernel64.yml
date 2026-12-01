@@ -66,17 +66,17 @@ jobs:
           ls -l "$HOME/kout/arch/arm64/boot/Image.gz"
           "${CROSS_COMPILE}gcc" --version | head -1 > "$HOME/cc.txt"
 
-      - name: Build dtb (QCDT)
+      - name: Build dtb (raw dtb)
         run: |
           set -eux
           cd "$HOME/kernel"
           export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
           make O="$HOME/kout" ARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" dtbs
-          ls "$HOME/kout/arch/arm64/boot/dts/" | head -20
-          git clone --depth=1 https://github.com/LineageOS/android_system_tools_dtbtool "$HOME/dtbtool"
-          gcc -o "$HOME/dtbtool/dtbTool" "$HOME/dtbtool/dtbtool.c"
-          "$HOME/dtbtool/dtbTool" -o "$HOME/dtb.img" -s 2048 "$HOME/kout/arch/arm64/boot/dts/"
-          ls -l "$HOME/dtb.img"
+          find "$HOME/kout/arch/arm64/boot/dts" -name 'msm8916-wt88047.dtb' -o -name '*.dtb' | head -20
+          DTB=$(find "$HOME/kout/arch/arm64/boot/dts" -name 'msm8916-wt88047.dtb' | head -1)
+          test -n "$DTB"
+          cp -f "$DTB" "$HOME/dtb-raw.dtb"
+          ls -l "$HOME/dtb-raw.dtb"
           strings "$HOME/kout/arch/arm64/boot/Image.gz" 2>/dev/null | grep -m1 'Linux version' || true
 
       - name: Upload payload
@@ -85,5 +85,5 @@ jobs:
           name: kernel64-payload
           path: |
             /home/runner/kout/arch/arm64/boot/Image.gz
-            /home/runner/dtb.img
+            /home/runner/dtb-raw.dtb
             /home/runner/cc.txt

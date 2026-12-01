@@ -140,6 +140,19 @@ jobs:
           git clone --depth=1 "$KC_TC" "$HOME/tc"
           git clone --depth=1 -b "$KC_BRANCH" "$KC_REPO" "$HOME/kernel"
           cd "$HOME/kernel"
+          python3 - <<"PY"
+import re
+d="arch/arm/boot/dts/qcom/msm-pm8916-wt88047.dtsi"
+t=open(d).read()
+if "qpnp-rtc-write" not in t:
+    t=t.replace("qcom,qpnp-rtc-alarm-pwrup = <1>;","qcom,qpnp-rtc-alarm-pwrup = <1>;\n\t\t\tqcom,qpnp-rtc-write = <1>;",1)
+    open(d,"w").write(t); print("patched rtc-write")
+b="arch/arm/boot/dts/qcom/msm8916-wt88047.dts"
+u=open(b).read()
+u2=re.sub(r"qcom,thermal-mitigation\s*=\s*<1500 700 600 0>","qcom,thermal-mitigation = <1500 1000 800 0>",u)
+if u2!=u: open(b,"w").write(u2); print("patched thermal-mitigation")
+PY
+          grep -q FT5X06_GESTURE arch/arm64/configs/reborn_wt88047_64_defconfig || echo CONFIG_TOUCHSCREEN_FT5X06_GESTURE=y >> arch/arm64/configs/reborn_wt88047_64_defconfig
           export ARCH=arm SUBARCH=arm CROSS_COMPILE="$HOME/tc/bin/$KC_PREFIX"
           "${CROSS_COMPILE}gcc" --version | head -1
           mkdir -p "$HOME/kout"
@@ -204,6 +217,13 @@ jobs:
           find "$GITHUB_WORKSPACE"/trees/out/target/product -maxdepth 3 -type f \( -name '*.img' -o -name '*.zip' \) -exec cp -v {} /tmp/out/ \; 2>/dev/null || true
           cp -v "$GITHUB_WORKSPACE"/trees/build.log /tmp/out/ 2>/dev/null || true
           ls -la /tmp/out
+
+      - name: Publish kernel and dtb
+        if: always()
+        run: |
+          mkdir -p /tmp/out
+          cp -v "$HOME/kout/arch/arm64/boot/Image.gz" /tmp/out/Image.gz 2>/dev/null || true
+          cp -v "$GITHUB_WORKSPACE"/trees/device/wingtech/*/prebuilt/dt.img /tmp/out/dtb-qcdt.img 2>/dev/null || true
 
       - name: Upload recovery
         if: always()

@@ -138,6 +138,7 @@ jobs:
           git clone --depth=1 -b "$KC_BRANCH" https://github.com/LineageOS/android_kernel_cyanogen_msm8916 "$HOME/kernel"
           cd "$HOME/kernel"
           export ARCH=arm SUBARCH=arm CROSS_COMPILE="$HOME/tc-arm/bin/arm-linux-androideabi-"
+          mkdir -p "$HOME/kout"
           make O="$HOME/kout" "$KC_DEFCONFIG"
           make O="$HOME/kout" -j"$(nproc --all)" zImage
           ls -l "$HOME/kout/arch/arm/boot/zImage"

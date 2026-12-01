@@ -173,6 +173,13 @@ jobs:
           R="${{ steps.sync.outputs.root }}"
           DD="$(echo '${{ inputs.device_name }}' | sed 's/^fox_//')"
           cp -f "$HOME/kout/arch/arm64/boot/Image.gz" "$R/device/wingtech/$DD/prebuilt/kernel"
+          make O="$HOME/kout" ARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/$KC_PREFIX" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" dtbs
+          ls "$HOME/kout/arch/arm64/boot/dts/qcom/" | grep -i dtb | head -20
+          git clone --depth=1 https://github.com/LineageOS/android_system_tools_dtbtool "$HOME/dtbtool"
+          gcc -o "$HOME/dtbtool/dtbTool" "$HOME/dtbtool/dtbtool.c"
+          "$HOME/dtbtool/dtbTool" -o "$HOME/kout/dtb.img" -s 2048 "$HOME/kout/arch/arm64/boot/dts/qcom/"
+          ls -l "$HOME/kout/dtb.img"
+          cp -f "$HOME/kout/dtb.img" "$R/device/wingtech/$DD/prebuilt/dt.img"
           ls -l "$R/device/wingtech/$DD/prebuilt/"
 
       - name: Build

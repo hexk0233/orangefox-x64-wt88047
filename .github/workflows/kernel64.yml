@@ -87,3 +87,5 @@ jobs:
             /home/runner/kout/arch/arm64/boot/Image.gz
             /home/runner/dtb-raw.dtb
             /home/runner/cc.txt
+            /home/runner/kout/System.map
+            /home/runner/kout/arch/arm64/boot/Image

@@ -64,6 +64,20 @@ if "ovl310_dir_rename(struct inode" not in s:
 io.open(p, "w", encoding="utf-8").write(s)
 print("ok dir.c")
 
+
+# --- generic: notify_change(dentry, attr, NULL) -> notify_change(dentry, attr) ---
+import re as _re
+for fn in sorted(os.listdir(root)):
+    if not fn.endswith(".c"):
+        continue
+    q = os.path.join(root, fn)
+    d = io.open(q, encoding="utf-8").read()
+    d2, n = _re.subn(r"notify_change\(([^(),]+), ([^(),]+), NULL\)",
+                     r"notify_change(\1, \2)", d)
+    if n:
+        io.open(q, "w", encoding="utf-8").write(d2)
+        print("notify_change x%d in %s" % (n, fn))
+
 print("overlayfs 3.10 compat patch applied")
 
 # --- inode.c ---

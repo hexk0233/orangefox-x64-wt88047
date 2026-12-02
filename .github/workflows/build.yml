@@ -152,7 +152,7 @@ jobs:
           ls -l "$R/device/wingtech/$DD/prebuilt/"
 
       - name: Build kernel from source (64-bit ARM)
-        if: inputs.kernel_src == "arm64"
+        if: inputs.kernel_src == 'arm64'
         env:
           KC_REPO: https://github.com/Redmi2BR/android_kernel_wingtech_msm8916_64
           KC_BRANCH: RebornKernel-O-64

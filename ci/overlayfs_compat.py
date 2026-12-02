@@ -40,6 +40,30 @@ patch("super.c", [
     ("clone_private_mount(&lowerpath)", "ovl310_clone_private_mount(&lowerpath)"),
 ])
 
+
+# --- dir.c: rename2/flags/check_sticky ---
+p = os.path.join(root, "dir.c")
+s = io.open(p, encoding="utf-8").read()
+for old, new in [
+    ("\t.rename2\t= ovl_rename2,", "\t.rename\t= ovl310_dir_rename,"),
+    ("if (check_sticky(dir, inode))", "if (ovl310_check_sticky(dir, inode))"),
+]:
+    if old not in s:
+        print("MISS dir.c", repr(old)); raise SystemExit(1)
+    s = s.replace(old, new)
+anchor = "const struct inode_operations ovl_dir_inode_operations = {"
+if anchor not in s:
+    print("MISS dir.c ops anchor"); raise SystemExit(1)
+wrap = ("static int ovl310_dir_rename(struct inode *old_dir, struct dentry *old_dentry,\n"
+        "\t\t\t     struct inode *new_dir, struct dentry *new_dentry)\n"
+        "{\n"
+        "\treturn ovl_rename2(old_dir, old_dentry, new_dir, new_dentry, 0);\n"
+        "}\n\n")
+if "ovl310_dir_rename(struct inode" not in s:
+    s = s.replace(anchor, wrap + anchor)
+io.open(p, "w", encoding="utf-8").write(s)
+print("ok dir.c")
+
 print("overlayfs 3.10 compat patch applied")
 
 # --- inode.c ---

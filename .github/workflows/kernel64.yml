@@ -150,10 +150,9 @@ jobs:
           cd "$K"
           export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
           mkdir -p "$HOME/kout"
-          make O="$HOME/kout" HOSTCFLAGS="-fcommon" reborn_wt88047_64_defconfig
-          "$HOME/kout/scripts/config" --file "$HOME/kout/.config" -e OVERLAY_FS -e FS_POSIX_ACL || true
-          make O="$HOME/kout" HOSTCFLAGS="-fcommon" olddefconfig
-          grep -E "CONFIG_OVERLAY_FS|CONFIG_FS_POSIX_ACL" "$HOME/kout/.config" || true
+          grep -q "^CONFIG_OVERLAY_FS=y" arch/arm64/configs/reborn_wt88047_64_defconfig || echo "CONFIG_OVERLAY_FS=y" >> arch/arm64/configs/reborn_wt88047_64_defconfig
+          grep -q "^CONFIG_FS_POSIX_ACL=y" arch/arm64/configs/reborn_wt88047_64_defconfig || echo "CONFIG_FS_POSIX_ACL=y" >> arch/arm64/configs/reborn_wt88047_64_defconfig
+          tail -3 arch/arm64/configs/reborn_wt88047_64_defconfig
 
       - name: Build Image.gz
         run: |

@@ -152,7 +152,7 @@ jobs:
           ls -l "$R/device/wingtech/$DD/prebuilt/"
 
       - name: Build kernel from source (64-bit ARM)
-        if: inputs.kernel_src == 'arm64'
+        if: inputs.kernel_src == "arm64"
         env:
           KC_REPO: https://github.com/Redmi2BR/android_kernel_wingtech_msm8916_64
           KC_BRANCH: RebornKernel-O-64
@@ -165,15 +165,49 @@ jobs:
           git clone --depth=1 -b "$KC_BRANCH" "$KC_REPO" "$HOME/kernel"
           cd "$HOME/kernel"
           grep -q FT5X06_GESTURE arch/arm64/configs/reborn_wt88047_64_defconfig || echo CONFIG_TOUCHSCREEN_FT5X06_GESTURE=y >> arch/arm64/configs/reborn_wt88047_64_defconfig
+          cat > patchdt.py <<"PY"
+          import re, glob, sys
+          mem = "arch/arm/boot/dts/qcom/msm8916-memory.dtsi"
+          t = open(mem).read()
+          t2 = re.sub(r"\n\t\tcont_splash_mem: splash_region@83000000 \{.*?\n\t\t\};", "", t, flags=re.S)
+          print("splash node removed:", t != t2)
+          open(mem, "w").write(t2)
+          n = 0
+          for f in glob.glob("arch/arm/boot/dts/qcom/*.dts*") + glob.glob("arch/arm/boot/dts/qcom/wt88047/*.dts*"):
+              x = open(f, encoding="utf-8", errors="ignore").read()
+              y = re.sub(r"\n?[ \t]*qcom,cont-splash-enabled;[ \t]*", "", x)
+              if y != x:
+                  open(f, "w").write(y)
+                  n += 1
+          print("files w/o cont-splash:", n)
+          d = "arch/arm/boot/dts/qcom/msm8916-wt88047.dts"
+          x = open(d).read()
+          if "qcom,msm-id" not in x:
+              x = x.replace("/ {", "/ {\n\tqcom,msm-id = <206 0x10000>;", 1)
+              open(d, "w").write(x)
+          print("msm-id present:", "qcom,msm-id" in open(d).read())
+          PY
+          python3 patchdt.py
+          git -c user.email=ci@x -c user.name=ci commit -am "dt: disable cont-splash, add msm-id" || true
           export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/$KC_PREFIX"
           "${CROSS_COMPILE}gcc" --version | head -1
           mkdir -p "$HOME/kout"
           make O="$HOME/kout" HOSTCFLAGS="-fcommon" "$KC_DEFCONFIG"
           make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" Image.gz
-          ls -l "$HOME/kout/arch/arm64/boot/Image.gz"
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" dtbs
+          DDBASE=""
+          for d in "$HOME/kout/arch/arm64/boot/dts/qcom" "$HOME/kout/arch/arm/boot/dts/qcom"; do
+            if ls "$d"/msm8916-wt88047*.dtb >/dev/null 2>&1; then DDBASE="$d"; break; fi
+          done
+          test -n "$DDBASE"
+          git clone --depth=1 https://github.com/LineageOS/android_system_tools_dtbtool "$HOME/dtbtool"
+          gcc -o "$HOME/dtbtool/dtbTool" "$HOME/dtbtool/dtbtool.c"
+          "$HOME/dtbtool/dtbTool" -o "$HOME/dtb.img" -s 2048 "$DDBASE"
+          ls -l "$HOME/dtb.img"
           R="${{ steps.sync.outputs.root }}"
-          DD="$(echo '${{ inputs.device_name }}' | sed 's/^fox_//')"
+          DD="$(echo "${{ inputs.device_name }}" | sed 's/^fox_//')"
           cp -f "$HOME/kout/arch/arm64/boot/Image.gz" "$R/device/wingtech/$DD/prebuilt/kernel"
+          cp -f "$HOME/dtb.img" "$R/device/wingtech/$DD/prebuilt/dt.img"
           ls -l "$R/device/wingtech/$DD/prebuilt/"
 
       - name: Build

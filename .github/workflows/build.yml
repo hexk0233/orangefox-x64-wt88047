@@ -169,9 +169,14 @@ jobs:
           import re, glob, sys
           mem = "arch/arm/boot/dts/qcom/msm8916-memory.dtsi"
           t = open(mem).read()
-          t2 = re.sub(r"\n\t\tcont_splash_mem: splash_region@83000000 \{.*?\n\t\t\};", "", t, flags=re.S)
-          print("splash node removed:", t != t2)
-          open(mem, "w").write(t2)
+          m = re.search(r"cont_splash_mem: splash_region@83000000 \{.*?\n\t\t\};", t, flags=re.S)
+          print("splash node found:", bool(m))
+          if m:
+              blk = m.group(0)
+              nb = blk.replace("\t\t\tlinux,reserve-contiguous-region;\n", "").replace("\t\t\tlinux,reserve-region;\n", "")
+              t = t.replace(blk, nb)
+              print("reserve props stripped:", blk != nb)
+          open(mem, "w").write(t)
           n = 0
           for f in glob.glob("arch/arm/boot/dts/qcom/*.dts*") + glob.glob("arch/arm/boot/dts/qcom/wt88047/*.dts*"):
               x = open(f, encoding="utf-8", errors="ignore").read()

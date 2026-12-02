@@ -7,6 +7,10 @@ on:
         description: 'rtc/charge mods on? 1=yes'
         required: true
         default: '1'
+      ksu:
+        description: 'build with SukiSU builtin driver? 1=yes'
+        required: false
+        default: '0'
 
 jobs:
   kernel:
@@ -54,6 +58,23 @@ jobs:
           PY
           grep -q FT5X06_GESTURE arch/arm64/configs/reborn_wt88047_64_defconfig || echo CONFIG_TOUCHSCREEN_FT5X06_GESTURE=y >> arch/arm64/configs/reborn_wt88047_64_defconfig
           git diff --stat | cat
+
+      - name: Add SukiSU (builtin) driver
+        if: inputs.ksu == 1
+        run: |
+          set -eux
+          cd "$HOME/kernel"
+          git clone --depth=1 -b builtin https://github.com/SukiSU-Nova/SukiSU-Nova "$HOME/ksu"
+          rm -rf drivers/kernelsu
+          cp -a "$HOME/ksu/kernel" drivers/kernelsu
+          grep -q "kernelsu/" drivers/Makefile || echo "obj-\$(CONFIG_KSU) += kernelsu/" >> drivers/Makefile
+          grep -q "drivers/kernelsu/Kconfig" drivers/Kconfig || echo "source \"drivers/kernelsu/Kconfig\"" >> drivers/Kconfig
+          D=arch/arm64/configs/reborn_wt88047_64_defconfig
+          grep -q "^CONFIG_KSU=" $D || echo "CONFIG_KSU=y" >> $D
+          grep -q "CONFIG_KSU_FEATURE_ADBROOT is not set" $D || echo "# CONFIG_KSU_FEATURE_ADBROOT is not set" >> $D
+          grep -q "CONFIG_KSU_SUSFS is not set" $D || echo "# CONFIG_KSU_SUSFS is not set" >> $D
+          grep -q "^CONFIG_KALLSYMS_ALL=" $D || echo "CONFIG_KALLSYMS_ALL=y" >> $D
+          tail -6 $D
 
       - name: Build Image.gz
         run: |

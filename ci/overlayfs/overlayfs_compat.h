@@ -12,6 +12,10 @@
 #define lockless_dereference(p) rcu_dereference(p)
 
 /* 3.10 has no vfs_open(); the CI backport adds it to fs/open.c */
+/* 3.10: fs/splice.c has do_splice_direct() but no header prototype */
+extern long do_splice_direct(struct file *in, loff_t *ppos, struct file *out,
+			     loff_t *opos, size_t len, unsigned int flags);
+
 /* 3.15 renameat2 flags + 3.18 whiteout dev: absent in 3.10 */
 #ifndef RENAME_NOREPLACE
 #define RENAME_NOREPLACE (1 << 0)

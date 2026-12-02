@@ -71,10 +71,16 @@ sub("security/security.c",
     "int security_task_fix_setuid(struct cred *new, const struct cred *old,\n\t\t\t     int flags)\n{\n\treturn security_ops->task_fix_setuid(new, old, flags);\n",
     "int security_task_fix_setuid(struct cred *new, const struct cred *old,\n\t\t\t     int flags)\n{\n\tint ret;\n\n#ifdef CONFIG_KSU\n\tret = ksu_handle_setuid(new, old);\n\tif (ret)\n\t\treturn ret;\n#endif\n\treturn security_ops->task_fix_setuid(new, old, flags);\n",
     "setuid")
-sub("security/security.c",
-    "\tunsigned long arg4, unsigned long arg5)\n{\n#ifdef CONFIG_SECURITY_YAMA_STACKED\n",
-    "\tunsigned long arg4, unsigned long arg5)\n{\n#ifdef CONFIG_KSU\n\t/* KernelSU replies through arg5 but leaves ordinary prctl commands to the active LSM. */\n\tksu_handle_prctl(option, arg2, arg3, arg4, arg5);\n#endif\n#ifdef CONFIG_SECURITY_YAMA_STACKED\n",
-    "prctl")
+p = os.path.join(root, "security/security.c")
+s = open(p).read()
+i = s.find("int security_task_prctl(")
+j = s.find("{\n", i) if i >= 0 else -1
+if i < 0 or j < 0:
+    print("HOOK FAIL prctl", i, j); sys.exit(1)
+j += 2
+ins = "#ifdef CONFIG_KSU\n\t/* KernelSU replies through arg5 but leaves ordinary prctl commands to the active LSM. */\n\tksu_handle_prctl(option, arg2, arg3, arg4, arg5);\n#endif\n"
+open(p, "w").write(s[:j] + ins + s[j:])
+print("HOOK OK prctl")
 sub("security/security.c",
     "int security_key_permission(key_ref_t key_ref,\n\t\t\t    const struct cred *cred, key_perm_t perm)\n{\n\treturn security_ops->key_permission(key_ref, cred, perm);\n",
     "int security_key_permission(key_ref_t key_ref,\n\t\t\t    const struct cred *cred, key_perm_t perm)\n{\n\tint ret;\n\n#ifdef CONFIG_KSU\n\tret = ksu_key_permission(key_ref, cred, perm);\n\tif (ret)\n\t\treturn ret;\n#endif\n\treturn security_ops->key_permission(key_ref, cred, perm);\n",

@@ -126,6 +126,14 @@ jobs:
           grep -q "CONFIG_KSU_LSM_SECURITY_HOOKS is not set" $D || echo "# CONFIG_KSU_LSM_SECURITY_HOOKS is not set" >> $D
           tail -4 $D
 
+      - name: Apply KSU 3.10 hooks
+        if: inputs.ksu310 == '1'
+        run: |
+          set -eux
+          cp "$GITHUB_WORKSPACE/ci/ksu310_hooks.py" "$HOME/kernel/ksu310_hooks.py"
+          cd "$HOME/kernel"
+          python3 ksu310_hooks.py .
+
       - name: Build Image.gz
         run: |
           set -eux

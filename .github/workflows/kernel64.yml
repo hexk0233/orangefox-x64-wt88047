@@ -74,6 +74,15 @@ jobs:
           grep -q "CONFIG_KSU_FEATURE_ADBROOT is not set" $D || echo "# CONFIG_KSU_FEATURE_ADBROOT is not set" >> $D
           grep -q "CONFIG_KSU_SUSFS is not set" $D || echo "# CONFIG_KSU_SUSFS is not set" >> $D
           grep -q "^CONFIG_KALLSYMS_ALL=" $D || echo "CONFIG_KALLSYMS_ALL=y" >> $D
+          # 3.10 has no linux/static_call.h (added in 5.10): guard the include
+          python3 - <<"PY2"
+          p="drivers/kernelsu/kernel_includes.h"
+          t=open(p).read()
+          if "#include <linux/static_call.h>" in t and "KERNEL_VERSION(5, 10, 0)\n#include <linux/static_call.h>" not in t:
+              t=t.replace("#include <linux/static_call.h>","#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)\n#include <linux/static_call.h>\n#endif")
+              open(p,"w").write(t)
+              print("guarded static_call include")
+          PY2
           tail -6 $D
 
       - name: Build Image.gz

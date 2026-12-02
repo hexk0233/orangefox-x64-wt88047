@@ -11,6 +11,10 @@
 /* added in 3.18 */
 #define lockless_dereference(p) rcu_dereference(p)
 
+/* 3.10 has no vfs_open(); the CI backport adds it to fs/open.c */
+extern int vfs_open(const struct path *path, struct file *file,
+		    const struct cred *cred);
+
 static inline bool ovl310_is_whiteout(struct inode *inode)
 {
 	return inode && S_ISCHR(inode->i_mode) && inode->i_rdev == 0;

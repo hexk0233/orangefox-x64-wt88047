@@ -12,6 +12,28 @@
 #define lockless_dereference(p) rcu_dereference(p)
 
 /* 3.10 has no vfs_open(); the CI backport adds it to fs/open.c */
+/* 3.15 renameat2 flags + 3.18 whiteout dev: absent in 3.10 */
+#ifndef RENAME_NOREPLACE
+#define RENAME_NOREPLACE (1 << 0)
+#define RENAME_EXCHANGE  (1 << 1)
+#define RENAME_WHITEOUT  (1 << 2)
+#endif
+#define WHITEOUT_DEV 0
+
+/* 3.18 fs/namei.c check_sticky(): local replacement */
+static inline int ovl310_check_sticky(struct inode *dir, struct inode *inode)
+{
+	if (!(dir->i_mode & S_ISVTX))
+		return 0;
+	if (uid_eq(current_fsuid(), dir->i_uid))
+		return 0;
+	if (inode && uid_eq(current_fsuid(), inode->i_uid))
+		return 0;
+	if (capable_wrt_inode_uidgid(dir, CAP_FOWNER))
+		return 0;
+	return 1;
+}
+
 extern int vfs_open(const struct path *path, struct file *file,
 		    const struct cred *cred);
 

@@ -210,14 +210,11 @@ jobs:
           make O="$HOME/kout" HOSTCFLAGS="-fcommon" "$KC_DEFCONFIG"
           make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" Image.gz
           make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" dtbs
-          DDBASE=""
-          DTFILE="$(find "$HOME/kout/arch" -name msm8916-wt88047.dtb 2>/dev/null | head -1)"
+          DTFILE="$(find "$HOME/kout/arch" -name 'msm8916-wt88047.dtb' 2>/dev/null | head -1)"
           test -n "$DTFILE"
-          DDBASE="$(dirname "$DTFILE")"
-          echo "dtb dir: $DDBASE"; ls -l "$DTFILE"
-          git clone --depth=1 https://github.com/LineageOS/android_system_tools_dtbtool "$HOME/dtbtool"
-          gcc -o "$HOME/dtbtool/dtbTool" "$HOME/dtbtool/dtbtool.c"
-          "$HOME/dtbtool/dtbTool" -o "$HOME/dtb.img" -s 2048 "$DDBASE"
+          echo "raw dtb: $DTFILE"; ls -l "$DTFILE"
+          cp -f "$DTFILE" "$HOME/dtb-raw.dtb"
+          python3 -c "import struct,os;h=os.environ['HOME'];d=open(h+'/dtb-raw.dtb','rb').read();p=2048;s=(len(d)+p-1)//p*p;open(h+'/dtb.img','wb').write(b'QCDT'+struct.pack('<II',2,1)+struct.pack('<6I',206,0,0,0,p,s)+d+bytes(s-len(d)));print('QCDT dtb',len(d),'size',s)"
           ls -l "$HOME/dtb.img"
           R="${{ steps.sync.outputs.root }}"
           DD="$(echo "${{ inputs.device_name }}" | sed 's/^fox_//')"

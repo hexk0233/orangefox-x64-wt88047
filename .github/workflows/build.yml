@@ -214,7 +214,7 @@ jobs:
           test -n "$DTFILE"
           echo "raw dtb: $DTFILE"; ls -l "$DTFILE"
           cp -f "$DTFILE" "$HOME/dtb-raw.dtb"
-          python3 -c "import struct,os;h=os.environ['HOME'];d=open(h+'/dtb-raw.dtb','rb').read();p=2048;s=(len(d)+p-1)//p*p;open(h+'/dtb.img','wb').write(b'QCDT'+struct.pack('<II',2,1)+struct.pack('<6I',206,0,0,0,p,s)+d+bytes(s-len(d)));print('QCDT dtb',len(d),'size',s)"
+          python3 -c "import struct,os;h=os.environ['HOME'];d=open(h+'/dtb-raw.dtb','rb').read();p=2048;s=(len(d)+p-1)//p*p;pre=b'QCDT'+struct.pack('<II',2,1)+struct.pack('<6I',206,65547,7,0,p,s);pre+=bytes(p-len(pre));open(h+'/dtb.img','wb').write(pre+d+bytes(s-len(d)));print('QCDT',len(d),p+s)"
           ls -l "$HOME/dtb.img"
           R="${{ steps.sync.outputs.root }}"
           DD="$(echo "${{ inputs.device_name }}" | sed 's/^fox_//')"

@@ -41,13 +41,9 @@ static inline int ovl310_vfs_rename(struct inode *olddir, struct dentry *olddent
 	return vfs_rename(olddir, olddentry, newdir, newdentry);
 }
 
-/* 3.18 vfs_whiteout: may_create + vfs_mknod(S_IFCHR, dev 0) */
+/* 3.18 vfs_whiteout: 3.10 vfs_mknod() already does its own may_create() */
 static inline int ovl310_vfs_whiteout(struct inode *dir, struct dentry *dentry)
 {
-	int err = may_create(dir, dentry);
-
-	if (err)
-		return err;
 	return vfs_mknod(dir, dentry, S_IFCHR, 0);
 }
 

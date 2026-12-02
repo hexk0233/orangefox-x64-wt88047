@@ -11,6 +11,10 @@ on:
         description: 'revert SUSE FMODE_SPLICE_* EINVAL patch (fixes Magisk su)? 1=yes'
         required: false
         default: '1'
+      ksu310:
+        description: 'vendored 3.10 KernelSU snapshot (RainbowXie) compile trial? 1=yes'
+        required: false
+        default: '0'
       ksu:
         description: 'build with SukiSU builtin driver? 1=yes'
         required: false
@@ -105,6 +109,22 @@ jobs:
           PY
           grep -c "FMODE_SPLICE" fs/splice.c || true
           git diff --stat | cat
+
+      - name: Add KernelSU 3.10 snapshot (RainbowXie)
+        if: inputs.ksu310 == '1'
+        run: |
+          set -eux
+          cd "$HOME/kernel"
+          git clone --depth=1 -b shinelotus https://github.com/RainbowXie/kernel_xiaomi_msm8956 "$HOME/ksu310"
+          rm -rf drivers/kernelsu
+          cp -a "$HOME/ksu310/drivers/kernelsu" drivers/kernelsu
+          ls drivers/kernelsu | head
+          grep -q "drivers/kernelsu/Kconfig" drivers/Kconfig || echo "source \"drivers/kernelsu/Kconfig\"" >> drivers/Kconfig
+          grep -q "kernelsu/" drivers/Makefile || echo "obj-\$(CONFIG_KSU) += kernelsu/" >> drivers/Makefile
+          D=arch/arm64/configs/reborn_wt88047_64_defconfig
+          grep -q "^CONFIG_KSU=" $D || echo "CONFIG_KSU=y" >> $D
+          grep -q "CONFIG_KSU_LSM_SECURITY_HOOKS is not set" $D || echo "# CONFIG_KSU_LSM_SECURITY_HOOKS is not set" >> $D
+          tail -4 $D
 
       - name: Build Image.gz
         run: |

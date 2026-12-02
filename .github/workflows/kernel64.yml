@@ -19,6 +19,10 @@ on:
         description: 'build with SukiSU builtin driver? 1=yes'
         required: false
         default: '0'
+      overlayfs:
+        description: 'backport fs/overlayfs (3.18) into 3.10 kernel? 1=yes'
+        required: false
+        default: '0'
 
 jobs:
   kernel:
@@ -133,6 +137,23 @@ jobs:
           cp "$GITHUB_WORKSPACE/ci/ksu310_hooks.py" "$HOME/kernel/ksu310_hooks.py"
           cd "$HOME/kernel"
           python3 ksu310_hooks.py .
+
+      - name: Backport fs/overlayfs (3.18 -> 3.10)
+        if: inputs.overlayfs == '1'
+        run: |
+          set -eux
+          K="$HOME/kernel"
+          mkdir -p "$K/fs/overlayfs"
+          cp "$GITHUB_WORKSPACE"/ci/overlayfs/* "$K/fs/overlayfs/"
+          grep -q "overlayfs/Kconfig" "$K/fs/Kconfig" || echo 'source "fs/overlayfs/Kconfig"' >> "$K/fs/Kconfig"
+          grep -q "fs/overlayfs/" "$K/fs/Makefile" || echo 'obj-$(CONFIG_OVERLAY_FS) += overlayfs/' >> "$K/fs/Makefile"
+          cd "$K"
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          mkdir -p "$HOME/kout"
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" reborn_wt88047_64_defconfig
+          "$HOME/kout/scripts/config" --file "$HOME/kout/.config" -e OVERLAY_FS -e FS_POSIX_ACL || true
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" olddefconfig
+          grep -E "CONFIG_OVERLAY_FS|CONFIG_FS_POSIX_ACL" "$HOME/kout/.config" || true
 
       - name: Build Image.gz
         run: |

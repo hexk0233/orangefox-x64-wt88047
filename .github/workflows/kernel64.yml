@@ -7,6 +7,10 @@ on:
         description: 'rtc/charge mods on? 1=yes'
         required: true
         default: '1'
+      splicefix:
+        description: 'revert SUSE FMODE_SPLICE_* EINVAL patch (fixes Magisk su)? 1=yes'
+        required: false
+        default: '1'
       ksu:
         description: 'build with SukiSU builtin driver? 1=yes'
         required: false
@@ -84,6 +88,23 @@ jobs:
               print("guarded static_call include")
           PY2
           tail -6 $D
+
+      - name: Revert SUSE splice FMODE patch
+        if: inputs.splicefix == 1
+        run: |
+          set -eux
+          cd "$HOME/kernel"
+          grep -n "FMODE_SPLICE" fs/splice.c || true
+          python3 - <<"PY"
+          import re
+          p="fs/splice.c"; t=open(p).read(); n=0
+          for flag in ("FMODE_SPLICE_READ","FMODE_SPLICE_WRITE"):
+              pat=re.compile(r"[ \t]*if \(unlikely\(!\(\w+->f_mode & "+flag+r"\)\)\)\n[ \t]*return -EINVAL;\n")
+              t,k=pat.subn("",t); n+=k
+          open(p,"w").write(t); print("removed checks:",n)
+          PY
+          grep -c "FMODE_SPLICE" fs/splice.c || true
+          git diff --stat | cat
 
       - name: Build Image.gz
         run: |

@@ -211,10 +211,10 @@ jobs:
           make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" Image.gz
           make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" dtbs
           DDBASE=""
-          for d in "$HOME/kout/arch/arm64/boot/dts/qcom" "$HOME/kout/arch/arm/boot/dts/qcom"; do
-            if ls "$d"/msm8916-wt88047*.dtb >/dev/null 2>&1; then DDBASE="$d"; break; fi
-          done
-          test -n "$DDBASE"
+          DTFILE="$(find "$HOME/kout/arch" -name msm8916-wt88047.dtb 2>/dev/null | head -1)"
+          test -n "$DTFILE"
+          DDBASE="$(dirname "$DTFILE")"
+          echo "dtb dir: $DDBASE"; ls -l "$DTFILE"
           git clone --depth=1 https://github.com/LineageOS/android_system_tools_dtbtool "$HOME/dtbtool"
           gcc -o "$HOME/dtbtool/dtbTool" "$HOME/dtbtool/dtbtool.c"
           "$HOME/dtbtool/dtbTool" -o "$HOME/dtb.img" -s 2048 "$DDBASE"

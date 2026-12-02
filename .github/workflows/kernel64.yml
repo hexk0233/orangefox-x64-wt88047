@@ -145,6 +145,8 @@ jobs:
           K="$HOME/kernel"
           mkdir -p "$K/fs/overlayfs"
           cp "$GITHUB_WORKSPACE"/ci/overlayfs/* "$K/fs/overlayfs/"
+          cp "$GITHUB_WORKSPACE/ci/overlayfs_compat.py" "$K/ovl_compat.py"
+          cd "$K" && python3 ovl_compat.py fs/overlayfs
           grep -q "overlayfs/Kconfig" "$K/fs/Kconfig" || echo 'source "fs/overlayfs/Kconfig"' >> "$K/fs/Kconfig"
           grep -q "fs/overlayfs/" "$K/fs/Makefile" || echo 'obj-$(CONFIG_OVERLAY_FS) += overlayfs/' >> "$K/fs/Makefile"
           cd "$K"

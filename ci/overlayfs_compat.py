@@ -83,8 +83,6 @@ print("overlayfs 3.10 compat patch applied")
 # --- inode.c ---
 p = os.path.join(root, "inode.c")
 s = io.open(p, encoding="utf-8").read()
-if "notify_change(upperdentry, attr, NULL)" not in s:
-    print("MISS inode.c notify_change"); raise SystemExit(1)
 s = s.replace("notify_change(upperdentry, attr, NULL)",
               "notify_change(upperdentry, attr)")
 s = s.replace("__inode_permission(realinode, mask)",

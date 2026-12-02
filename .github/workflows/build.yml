@@ -104,6 +104,16 @@ jobs:
           du -sh "$D/device/wingtech/$DD"
           ls -la "$D/device/wingtech/$DD"
 
+      - name: Add external/zip (needed by libbmlutils on 7.1)
+        run: |
+          set -euxo pipefail
+          R="${{ steps.sync.outputs.root }}"
+          if [ ! -f "$R/external/zip/Android.mk" ]; then
+            rm -rf "$R/external/zip"
+            git clone --depth=1 https://github.com/omnirom/android_external_zip "$R/external/zip" ||             git clone --depth=1 https://github.com/LineageOS/android_external_zip "$R/external/zip"
+          fi
+          ls -l "$R/external/zip" | head
+
       - name: Prepare tree (OFox vendor + libresetprop)
         run: |
           set -euxo pipefail

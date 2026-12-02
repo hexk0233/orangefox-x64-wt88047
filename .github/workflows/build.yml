@@ -79,7 +79,7 @@ jobs:
         run: |
           set -euo pipefail
           B="$IN_BRANCH"
-          case "$B" in 9.0|8.1|10.0) ;; *) echo "unsupported branch $B"; exit 1 ;; esac
+          case "$B" in 9.0|8.1|10.0|7.1) ;; *) echo "unsupported branch $B"; exit 1 ;; esac
           echo "branch=$B" >> "$GITHUB_OUTPUT"
           mkdir -p "$GITHUB_WORKSPACE/trees"
           git clone --depth=1 https://gitlab.com/SUFandom/orange-fox-legacy

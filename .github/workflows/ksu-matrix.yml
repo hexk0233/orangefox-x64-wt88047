@@ -40,6 +40,7 @@ jobs:
           rm -rf drivers/kernelsu && cp -a "$HOME/ksu/kernel" drivers/kernelsu
           sed -i 's/^obj-$(CONFIG_KSU)/obj-y/' drivers/kernelsu/Makefile
           sed -i "s#ccflags-y += -DKSU_VERSION=16#ccflags-y += -DKSU_VERSION=22001#" drivers/kernelsu/Makefile
+          sed -i 's/20000 + $(KSU_GIT_VERSION)/22001 + 0/' drivers/kernelsu/Makefile
           echo "KSU_VERSION pinned: $(grep -o 'KSU_VERSION=[0-9]*' drivers/kernelsu/Makefile | head -1)" >> "$HOME/result.log"
           grep -n KSU_VERSION drivers/kernelsu/Makefile | tail -2
           grep -q 'kernelsu' drivers/Makefile || echo 'obj-y += kernelsu/' >> drivers/Makefile

@@ -187,3 +187,114 @@ if ! grep -q "310: selinux rules need 4.14+" "$KM"; then
   ' "$KM" > "$KM.tmp" && mv "$KM.tmp" "$KM"
   echo "kernelsu-objs selinux rules gated"
 fi
+
+# 9) 3.10 lacks several 4.x kernel APIs used by KSU v2.0.0.
+#    Real implementations / explicit unavailability, no name clashes.
+if [ ! -f "$D/ksu310_compat.c" ]; then
+cat > "$D/ksu310_compat.c" <<'CEOF'
+/*
+ * 3.10 compatibility for APIs that do not exist in this kernel.
+ * Real implementations where semantics allow it, -EOPNOTSUPP otherwise.
+ */
+#include <linux/kernel.h>
+#include <linux/string.h>
+#include <linux/types.h>
+#include <linux/uaccess.h>
+#include <linux/version.h>
+#include <linux/fs.h>
+#include <linux/dcache.h>
+#include <linux/sched.h>
+#include <linux/errno.h>
+#include <linux/printk.h>
+#include "objsec.h"
+
+char *ksu310_bin2hex(char *dst, const void *src, size_t count)
+{
+	static const char hex[] = "0123456789abcdef";
+	const unsigned char *s = src;
+
+	while (count--) {
+		*dst++ = hex[*s >> 4];
+		*dst++ = hex[*s & 0x0f];
+		s++;
+	}
+	*dst = '\0';
+	return dst;
+}
+
+ssize_t ksu310_strscpy(char *dest, const char *src, size_t count)
+{
+	size_t i;
+
+	if (count == 0)
+		return -E2BIG;
+	for (i = 0; i < count - 1; i++) {
+		dest[i] = src[i];
+		if (dest[i] == '\0')
+			return i;
+	}
+	dest[i] = '\0';
+	return -E2BIG;
+}
+
+int ksu310_path_umount(struct path *path, int flags)
+{
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 13, 0)
+	return path_umount(path, flags);
+#else
+	/* 3.10: no path_umount(); mount hiding stays unavailable */
+	(void)path;
+	(void)flags;
+	return -EOPNOTSUPP;
+#endif
+}
+
+void ksu310_ext4_unregister_sysfs(struct super_block *sb)
+{
+#if defined(CONFIG_EXT4_FS) && LINUX_VERSION_CODE >= KERNEL_VERSION(4, 13, 0)
+	ext4_unregister_sysfs(sb);
+#else
+	(void)sb;
+	pr_info("ksu: sysfs nuke unsupported on 3.10\n");
+#endif
+}
+
+struct inode_security_struct *ksu310_selinux_inode(struct inode *inode)
+{
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
+	return selinux_inode(inode);
+#else
+	/* 3.10 keeps the LSM blob in inode->i_security */
+	return inode ? (struct inode_security_struct *)inode->i_security : NULL;
+#endif
+}
+
+long ksu310_strncpy_from_user_nofault(char *dst, const void __user *unsafe_addr,
+				      long count)
+{
+	long ret;
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 8, 0)
+	return strncpy_from_user_nofault(dst, unsafe_addr, count);
+#endif
+	if (count <= 0)
+		return 0;
+	pagefault_disable();
+	ret = (__copy_from_user_inatomic(dst, unsafe_addr, count) == 0) ? count
+									: -EFAULT;
+	pagefault_enable();
+	return ret;
+}
+CEOF
+  printf '\nchar *ksu310_bin2hex(char *dst, const void *src, size_t count);\nssize_t ksu310_strscpy(char *dest, const char *src, size_t count);\nint ksu310_path_umount(struct path *path, int flags);\nvoid ksu310_ext4_unregister_sysfs(struct super_block *sb);\nstruct inode_security_struct *ksu310_selinux_inode(struct inode *inode);\nlong ksu310_strncpy_from_user_nofault(char *dst, const void __user *unsafe_addr, long count);\n' >> "$D/kernel_compat.h"
+  grep -q 'ksu310_compat.o' "$D/Makefile" || sed -i 's/^kernelsu-objs += kernel_compat.o$/kernelsu-objs += kernel_compat.o\nkernelsu-objs += ksu310_compat.o/' "$D/Makefile"
+fi
+
+grep -q ksu310_bin2hex "$D/apk_sign.c" || sed -i 's/bin2hex(/ksu310_bin2hex(/g' "$D/apk_sign.c"
+grep -q ksu310_strscpy "$D/throne_tracker.c" || sed -i 's/strscpy(/ksu310_strscpy(/g' "$D/throne_tracker.c"
+grep -q "(wd->kpath.dentry)->d_inode" "$D/pkg_observer.c" || sed -i 's/d_inode(wd->kpath\.dentry)/(wd->kpath.dentry)->d_inode/' "$D/pkg_observer.c"
+sed -i 's/ext4_unregister_sysfs(sb);/ksu310_ext4_unregister_sysfs(sb);/' "$D/core_hook.c"
+sed -i 's/int err = path_umount(path, flags);/int err = ksu310_path_umount(path, flags);/' "$D/core_hook.c"
+sed -i 's/= selinux_inode(inode);/= ksu310_selinux_inode(inode);/' "$D/sucompat.c"
+sed -i 's/return strncpy_from_user_nofault(dst, unsafe_addr, count);/return ksu310_strncpy_from_user_nofault(dst, unsafe_addr, count);/' "$D/kernel_compat.c"
+echo "ksu310 compat wired"

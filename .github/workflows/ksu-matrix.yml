@@ -48,6 +48,12 @@ jobs:
               -e "s/(new_gid|old_gid)\.val/__kgid_val(\1)/g" "$f"
           done
           grep -rn "\.val" drivers/kernelsu | head -5 || true
+          mkdir -p include/linux/sched
+          for h in task_stack signal task mm sched; do
+            printf '#include <linux/sched.h>\n' > "include/linux/sched/$h.h"
+          done
+          [ -f include/linux/uaccess.h ] || printf '#include <asm/uaccess.h>\n' > include/linux/uaccess.h
+          ls include/linux/sched/
           [ -f include/linux/compiler_types.h ] || printf '#ifndef _LINUX_COMPILER_TYPES_H\n#define _LINUX_COMPILER_TYPES_H\n#include <linux/compiler.h>\n#include <linux/compiler-gcc.h>\n#endif\n' > include/linux/compiler_types.h
           echo "== tag ${{ matrix.tag }} ==" > "$HOME/result.log"
 

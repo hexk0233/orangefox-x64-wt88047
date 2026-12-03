@@ -33,7 +33,7 @@ jobs:
           export CC_aarch64_linux_android=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
           export AR_aarch64_linux_android=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$CC_aarch64_linux_android
-          cargo build --release --target aarch64-linux-android 2>&1 | tail -30
+          cargo build --release --target aarch64-linux-android 2>&1 | tail -60
       - name: Result
         if: always()
         run: |

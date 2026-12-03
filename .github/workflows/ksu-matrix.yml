@@ -38,10 +38,13 @@ jobs:
           printf '\n#ifndef TWA_RESUME\n#define TWA_RESUME true\n#endif\n' >> drivers/kernelsu/kernel_compat.h
           printf '#ifndef KSU_COMPAT_PRE\n#define KSU_COMPAT_PRE\n#ifndef TWA_RESUME\n#define TWA_RESUME true\n#endif\n#endif\n' > drivers/kernelsu/compat_pre.h
           printf 'ccflags-y += -include $(srctree)/drivers/kernelsu/compat_pre.h\n' >> drivers/kernelsu/Makefile
-          for f in drivers/kernelsu/*.c drivers/kernelsu/*.h; do
-            sed -i -E \
-              -e "s/([A-Za-z_][A-Za-z0-9_]*)->([a-z_]*uid|[a-z_]*gid)\.val/\1->\2/g" \
-              -e "s/\b([a-z_]*uid|[a-z_]*gid)\.val/\1/g" "$f"
+          for pass in 1 2 3; do
+            for f in drivers/kernelsu/*.c drivers/kernelsu/*.h; do
+              sed -i -E \\
+                -e "s/([A-Za-z_][A-Za-z0-9_]*)->([a-z_]*uid|[a-z_]*gid)\\.val([^A-Za-z0-9_]|$)/\\1->\\2\\3/g" \\
+                -e "s/([^A-Za-z0-9_])([a-z_]*uid|[a-z_]*gid)\\.val([^A-Za-z0-9_]|$)/\\1\\2\\3/g" \\
+                -e "s/(current_uid|current_fsuid|current_euid|current_gid|current_fsgid)\\(\\)\\.val/\\1()/g" "$f"
+            done
           done
           grep -rn "\.val" drivers/kernelsu | head -5 || true
           mkdir -p include/linux/sched

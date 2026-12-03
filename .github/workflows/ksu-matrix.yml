@@ -71,6 +71,10 @@ jobs:
           sh /tmp/fix310.sh drivers/kernelsu | tee -a "$HOME/result.log"
           [ -f include/linux/compiler_types.h ] || printf '#ifndef _LINUX_COMPILER_TYPES_H\n#define _LINUX_COMPILER_TYPES_H\n#include <linux/compiler.h>\n#include <linux/compiler-gcc.h>\n#endif\n' > include/linux/compiler_types.h
 
+      - name: Inline hooks (no kprobes)
+        run: |
+          set -uo pipefail
+          python3 "$GITHUB_WORKSPACE/ci/inline310.py" "$HOME/kernel" 2>&1 | tee -a "$HOME/result.log"
       - name: Build
         run: |
           set -uo pipefail

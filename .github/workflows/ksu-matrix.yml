@@ -12,6 +12,9 @@ jobs:
       matrix:
         tag: [v2.0.0]
     steps:
+      - name: Checkout ci snippets
+        uses: actions/checkout@v4
+
       - name: Env
         run: |
           sudo apt-get update -qq
@@ -52,15 +55,15 @@ jobs:
           ls include/linux/sched/
           sed -i 's/full_name_hash(NULL, dirpath, strlen(dirpath))/full_name_hash(dirpath, strlen(dirpath))/' drivers/kernelsu/throne_tracker.c
           grep -n "full_name_hash" drivers/kernelsu/throne_tracker.c | tee -a "$HOME/result.log" || true
-          curl -fsSL https://raw.githubusercontent.com/hexk0233/orangefox-x64-wt88047/main/ci/pkg_observer_310.inc?v=$GITHUB_RUN_ID -o /tmp/wrap310.c
+          cp ci/pkg_observer_310.inc /tmp/wrap310.c
           awk -v wf=/tmp/wrap310.c '/^static const struct fsnotify_ops ksu_ops = \{/ && !done { while ((getline line < wf) > 0) print line; done=1 } { print }' drivers/kernelsu/pkg_observer.c > /tmp/po.c && mv /tmp/po.c drivers/kernelsu/pkg_observer.c
           sed -i 's/\.handle_inode_event = ksu_handle_inode_event,/.handle_event = ksu_handle_event_310,/' drivers/kernelsu/pkg_observer.c
           grep -n "handle_event" drivers/kernelsu/pkg_observer.c | tee -a "$HOME/result.log" || true
-          curl -fsSL https://raw.githubusercontent.com/hexk0233/orangefox-x64-wt88047/main/ci/fix310.sh?v=$GITHUB_RUN_ID -o /tmp/fix310.sh
-          curl -fsSL https://raw.githubusercontent.com/hexk0233/orangefox-x64-wt88047/main/ci/group310.inc?v=$GITHUB_RUN_ID -o /tmp/group310.inc
+          echo "== tag ${{ matrix.tag }} ==" > "$HOME/result.log"
+          cp ci/fix310.sh /tmp/fix310.sh
+          cp ci/group310.inc /tmp/group310.inc
           sh /tmp/fix310.sh drivers/kernelsu | tee -a "$HOME/result.log"
           [ -f include/linux/compiler_types.h ] || printf '#ifndef _LINUX_COMPILER_TYPES_H\n#define _LINUX_COMPILER_TYPES_H\n#include <linux/compiler.h>\n#include <linux/compiler-gcc.h>\n#endif\n' > include/linux/compiler_types.h
-          echo "== tag ${{ matrix.tag }} ==" > "$HOME/result.log"
 
       - name: Build
         run: |

@@ -12,7 +12,7 @@ on:
         required: true
         default: 'msm_defconfig'
       extra:
-        description: 'append extra config fragments (space separated CONFIG_ lines)'
+        description: 'extra config lines (space separated)'
         required: false
         default: ''
 
@@ -24,7 +24,9 @@ jobs:
       - name: Env
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq gcc git make python3 bzip2
+          sudo apt-get install -y -qq gcc git make python3 bzip2 python2 python2.7
+          sudo ln -sf /usr/bin/python2.7 /usr/local/bin/python
+          python --version
           df -h / | tail -1
 
       - name: Clone toolchain and kernel

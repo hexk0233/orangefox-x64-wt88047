@@ -33,12 +33,13 @@ jobs:
           export CC_aarch64_linux_android=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
           export AR_aarch64_linux_android=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$CC_aarch64_linux_android
+          set -o pipefail
           cargo build --release --target aarch64-linux-android 2>&1 | tail -60
       - name: Result
         if: always()
         run: |
           f=ksu/userspace/ksud/target/aarch64-linux-android/release/ksud
-          ls -l "$f" 2>/dev/null || echo "no binary"
+          ls -l "$f"; test -f "$f"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

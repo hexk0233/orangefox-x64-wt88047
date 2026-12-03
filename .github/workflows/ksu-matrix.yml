@@ -36,6 +36,7 @@ jobs:
           sed -i 's/^obj-$(CONFIG_KSU)/obj-y/' drivers/kernelsu/Makefile
           grep -q 'kernelsu' drivers/Makefile || echo 'obj-y += kernelsu/' >> drivers/Makefile
           printf '\n#ifndef TWA_RESUME\n#define TWA_RESUME true\n#endif\n' >> drivers/kernelsu/kernel_compat.h
+          [ -f include/linux/compiler_types.h ] || printf '#ifndef _LINUX_COMPILER_TYPES_H\n#define _LINUX_COMPILER_TYPES_H\n#include <linux/compiler.h>\n#include <linux/compiler-gcc.h>\n#endif\n' > include/linux/compiler_types.h
           echo "== tag ${{ matrix.tag }} ==" > "$HOME/result.log"
 
       - name: Build

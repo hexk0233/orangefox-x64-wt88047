@@ -37,6 +37,10 @@ jobs:
           make O="$HOME/kout" HOSTCFLAGS="-fcommon" reborn_wt88047_64_defconfig >/dev/null 2>&1 || true
           rm -rf drivers/kernelsu && cp -a "$HOME/ksu/kernel" drivers/kernelsu
           sed -i 's/^obj-$(CONFIG_KSU)/obj-y/' drivers/kernelsu/Makefile
+          ( cd "$HOME/ksu" && git fetch --unshallow -q 2>/dev/null || true )
+          KVER=$( cd "$HOME/ksu" && git rev-list --count HEAD )
+          sed -i "s#ccflags-y += -DKSU_VERSION=16#ccflags-y += -DKSU_VERSION=$((20000+KVER))#" drivers/kernelsu/Makefile
+          grep -n KSU_VERSION drivers/kernelsu/Makefile | tail -2
           grep -q 'kernelsu' drivers/Makefile || echo 'obj-y += kernelsu/' >> drivers/Makefile
           printf '\n#ifndef TWA_RESUME\n#define TWA_RESUME true\n#endif\n' >> drivers/kernelsu/kernel_compat.h
           printf '#ifndef KSU_COMPAT_PRE\n#define KSU_COMPAT_PRE\n#ifndef TWA_RESUME\n#define TWA_RESUME true\n#endif\n#endif\n' > drivers/kernelsu/compat_pre.h

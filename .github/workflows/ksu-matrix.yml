@@ -34,6 +34,10 @@ jobs:
           cd "$HOME/kernel"
           export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
           mkdir -p "$HOME/kout"
+          D=arch/arm64/configs/reborn_wt88047_64_defconfig
+          grep -q '^CONFIG_KPROBES=' "$D" || echo 'CONFIG_KPROBES=y' >> "$D"
+          grep -q '^CONFIG_KALLSYMS=' "$D" || echo 'CONFIG_KALLSYMS=y' >> "$D"
+          echo "defconfig KPROBES: $(grep -c '^CONFIG_KPROBES=' $D)" >> "$HOME/result.log"
           make O="$HOME/kout" HOSTCFLAGS="-fcommon" reborn_wt88047_64_defconfig >/dev/null 2>&1 || true
           rm -rf drivers/kernelsu && cp -a "$HOME/ksu/kernel" drivers/kernelsu
           sed -i 's/^obj-$(CONFIG_KSU)/obj-y/' drivers/kernelsu/Makefile

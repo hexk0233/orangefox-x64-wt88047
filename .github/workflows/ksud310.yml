@@ -1,90 +1,46 @@
 name: ksud-310
-
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/ksud310.yml']
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Free disk
-        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk || true
       - name: Fetch KernelSU v1.0.5
         run: |
           git clone --depth 1 -b v1.0.5 https://github.com/tiann/KernelSU ksu
-          cd ksu && git log --oneline -1
-      - name: Patch mount.rs (fsopen -> mount(2) fallback)
+      - name: Splice mount fallback
         run: |
           cd ksu
-          printf '%s\n' 'pub fn mount_ext4(source: &str, target: &str) -> Result<()> {' > /tmp/patched.rs
-          python3 - <<'PY'
-          import re,io
-          p='userspace/ksud/src/mount.rs'
-          s=open(p).read()
-          i=s.index('pub fn mount_ext4')
-          j=s.index('pub fn umount_dir')
-          new='''pub fn mount_ext4(source: &str, target: &str) -> Result<()> {
-    let new_loopback = loopdev::LoopControl::open()?
-        .next_free()
-        .with_context(|| "Failed to alloc loop")?;
-    new_loopback
-        .with()
-        .attach(source)
-        .with_context(|| "Failed to attach loop")?;
-    let lo = new_loopback.path().ok_or(anyhow!("no loop"))?;
-    match fsopen("ext4", FsOpenFlags::FSOPEN_CLOEXEC) {
-        Ok(fs) => {
-            let fs = fs.as_fd();
-            fsconfig_set_string(fs, "source", &lo)?;
-            fsconfig_create(fs)?;
-            let mount = fsmount(fs, FsMountFlags::FSMOUNT_CLOEXEC, MountAttrFlags::empty())?;
-            move_mount(
-                mount.as_fd(),
-                "",
-                CWD,
-                target,
-                MoveMountFlags::MOVE_MOUNT_F_EMPTY_PATH,
-            )?;
-        }
-        Err(e) => {
-            warn!("fsopen ext4 failed: {:#}, fallback to mount(2)", e);
-            mount(Some(&lo), target, Some("ext4"), MountFlags::empty(), None)?;
-        }
-    }
-    Ok(())
-}
-
-'''
-          s=s[:i]+new+s[j:]
-          open(p,'w').write(s)
-          print("patched")
+          python3 - "$GITHUB_WORKSPACE/ci/mount310.rs" <<'PY'
+          import sys
+          rep = open(sys.argv[1]).read()
+          p = 'userspace/ksud/src/mount.rs'
+          s = open(p).read()
+          i = s.index('pub fn mount_ext4')
+          j = s.index('pub fn umount_dir')
+          open(p, 'w').write(s[:i] + rep + s[j:])
+          print('spliced', len(rep))
           PY
           grep -n 'fallback to mount(2)' userspace/ksud/src/mount.rs
       - name: Rust + NDK
         run: |
           rustup target add aarch64-linux-android
           echo "NDK=$ANDROID_NDK_LATEST_HOME"
-          ls $ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/ | head -5
       - name: Build ksud
         run: |
           cd ksu/userspace/ksud
           export CC_aarch64_linux_android=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android24-clang
           export AR_aarch64_linux_android=$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$CC_aarch64_linux_android
-          cargo build --release --target aarch64-linux-android 2>&1 | tail -40
-      - name: Show result
+          cargo build --release --target aarch64-linux-android 2>&1 | tail -30
+      - name: Result
         if: always()
         run: |
           f=ksu/userspace/ksud/target/aarch64-linux-android/release/ksud
-          ls -l $f 2>/dev/null || echo "no binary"
-          file $f 2>/dev/null || true
+          ls -l "$f" 2>/dev/null || echo "no binary"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ksud310
-          path: |
-            ksu/userspace/ksud/target/aarch64-linux-android/release/ksud
+          path: ksu/userspace/ksud/target/aarch64-linux-android/release/ksud

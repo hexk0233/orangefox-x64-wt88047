@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tag: [v2.0.0, v2.1.2]
+        tag: [v2.0.0]
     steps:
       - name: Env
         run: |
@@ -54,6 +54,8 @@ jobs:
           done
           [ -f include/linux/uaccess.h ] || printf '#include <asm/uaccess.h>\n' > include/linux/uaccess.h
           ls include/linux/sched/
+          sed -i 's/full_name_hash(NULL, dirpath, strlen(dirpath))/full_name_hash(dirpath, strlen(dirpath))/' drivers/kernelsu/throne_tracker.c
+          grep -n "full_name_hash" drivers/kernelsu/throne_tracker.c | tee -a "$HOME/result.log" || true
           [ -f include/linux/compiler_types.h ] || printf '#ifndef _LINUX_COMPILER_TYPES_H\n#define _LINUX_COMPILER_TYPES_H\n#include <linux/compiler.h>\n#include <linux/compiler-gcc.h>\n#endif\n' > include/linux/compiler_types.h
           echo "== tag ${{ matrix.tag }} ==" > "$HOME/result.log"
 

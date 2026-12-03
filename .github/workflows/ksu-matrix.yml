@@ -36,6 +36,18 @@ jobs:
           sed -i 's/^obj-$(CONFIG_KSU)/obj-y/' drivers/kernelsu/Makefile
           grep -q 'kernelsu' drivers/Makefile || echo 'obj-y += kernelsu/' >> drivers/Makefile
           printf '\n#ifndef TWA_RESUME\n#define TWA_RESUME true\n#endif\n' >> drivers/kernelsu/kernel_compat.h
+          printf '#ifndef KSU_COMPAT_PRE\n#define KSU_COMPAT_PRE\n#ifndef TWA_RESUME\n#define TWA_RESUME true\n#endif\n#endif\n' > drivers/kernelsu/compat_pre.h
+          printf 'ccflags-y += -include $(srctree)/drivers/kernelsu/compat_pre.h\n' >> drivers/kernelsu/Makefile
+          for f in drivers/kernelsu/*.c drivers/kernelsu/*.h; do
+            sed -i -E \
+              -e "s/current_uid\(\)\.val/__kuid_val(current_uid())/g" \
+              -e "s/current_fsuid\(\)\.val/__kuid_val(current_fsuid())/g" \
+              -e "s/([A-Za-z_][A-Za-z0-9_>-]*)->([a-z_]*gid)\.val/__kgid_val(\1->\2)/g" \
+              -e "s/([A-Za-z_][A-Za-z0-9_>-]*)->([a-z_]*uid)\.val/__kuid_val(\1->\2)/g" \
+              -e "s/(new_uid|old_uid)\.val/__kuid_val(\1)/g" \
+              -e "s/(new_gid|old_gid)\.val/__kgid_val(\1)/g" "$f"
+          done
+          grep -rn "\.val" drivers/kernelsu | head -5 || true
           [ -f include/linux/compiler_types.h ] || printf '#ifndef _LINUX_COMPILER_TYPES_H\n#define _LINUX_COMPILER_TYPES_H\n#include <linux/compiler.h>\n#include <linux/compiler-gcc.h>\n#endif\n' > include/linux/compiler_types.h
           echo "== tag ${{ matrix.tag }} ==" > "$HOME/result.log"
 

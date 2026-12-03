@@ -47,6 +47,9 @@ jobs:
           "${CROSS_COMPILE}gcc" --version | head -1
           mkdir -p "$HOME/kout"
           make O="$HOME/kout" HOSTCFLAGS="-fcommon" "$CFG" 2>&1 | tee "$HOME/cfg.log" | tail -5
+          if [ -f scripts/config ]; then ./scripts/config --file "$HOME/kout/.config" -e PSTORE -e PSTORE_RAM -e PSTORE_CONSOLE -e PSTORE_PMSG -e F2FS_FS -e F2FS_FS_XATTR -e OVERLAY_FS -d MODVERSIONS; fi
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" olddefconfig >/dev/null 2>&1 || true
+          grep -E "^CONFIG_(PSTORE|F2FS_FS|OVERLAY_FS|MODVERSIONS)" "$HOME/kout/.config" | sort | tee "$HOME/features.txt" || true
           { make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" Image.gz; echo "IMAGE_EXIT=$?"; } 2>&1 | tee "$HOME/build.log" | tail -30
           ls -l "$HOME/kout/arch/arm64/boot/" || true
 
@@ -60,4 +63,5 @@ jobs:
             /home/runner/build.log
             /home/runner/kout/arch/arm64/boot/Image.gz
             /home/runner/kout/System.map
+            /home/runner/features.txt
           if-no-files-found: warn

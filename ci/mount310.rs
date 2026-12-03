@@ -24,13 +24,21 @@ pub fn mount_ext4(source: impl AsRef<Path>, target: impl AsRef<Path>) -> Result<
         }
         Err(e) => {
             warn!("fsopen ext4 failed: {:#}, fallback to mount(2)", e);
-            mount(
-                Some(&lo),
-                tgt,
-                Some("ext4"),
-                MountFlags::empty(),
-                None::<&str>,
-            )?;
+            let src = std::ffi::CString::new(lo.to_string_lossy().to_string())?;
+            let dst = std::ffi::CString::new(tgt.to_string_lossy().to_string())?;
+            let fst = std::ffi::CString::new("ext4")?;
+            let rc = unsafe {
+                libc::mount(
+                    src.as_ptr(),
+                    dst.as_ptr(),
+                    fst.as_ptr(),
+                    0,
+                    std::ptr::null::<libc::c_void>(),
+                )
+            };
+            if rc != 0 {
+                return Err(std::io::Error::last_os_error()).with_context(|| "mount(2) ext4 failed");
+            }
         }
     }
     Ok(())

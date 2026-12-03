@@ -46,6 +46,8 @@ jobs:
             if [ ! -d "$HOME/ksu-$T/kernel" ]; then echo "NO_KERNEL_DIR $T" | tee -a "$L"; continue; fi
             cp -a "$HOME/ksu-$T/kernel/." drivers/kernelsu/
             sed -i 's/^obj-$(CONFIG_KSU)/obj-y/' drivers/kernelsu/Makefile
+            grep -q 'kernelsu' drivers/Makefile || echo 'obj-y += kernelsu/' >> drivers/Makefile
+            grep -n 'kernelsu' drivers/Makefile | tee -a "$L"
             grep -n '^obj-y' drivers/kernelsu/Makefile | head -2 | tee -a "$L"
             { make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" drivers/kernelsu/kernelsu.o 2>&1 || true; } | tail -180 >> "$L"
             echo "--- first errors for $T ---" | tee -a "$L"

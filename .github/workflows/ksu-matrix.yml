@@ -20,42 +20,37 @@ jobs:
           sudo ln -sf /usr/bin/python2.7 /usr/local/bin/python
           df -h / | tail -1
 
-      - name: Clone toolchain, target kernel, donor snapshot
+      - name: Clone toolchain and target kernel
         run: |
           set -eux
           git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 "$HOME/tc"
           git clone --depth=1 -b RebornKernel-O-64 https://github.com/Redmi2BR/android_kernel_wingtech_msm8916_64 "$HOME/kernel"
-          git clone --depth=1 -b shinelotus https://github.com/RainbowXie/kernel_xiaomi_msm8956 "$HOME/donor"
 
       - name: Probe each tag
         run: |
           set -uo pipefail
           mkdir -p "$HOME/matrix"
           export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          cd "$HOME/kernel"
+          mkdir -p "$HOME/kout"
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" reborn_wt88047_64_defconfig > "$HOME/defconfig.log" 2>&1 || true
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" prepare -j"$(nproc --all)" > "$HOME/prep.log" 2>&1 || true
           for T in ${{ inputs.tags }}; do
             L="$HOME/matrix/$T.log"
             echo "=================== $T ===================" | tee "$L"
-            cd "$HOME/kernel"
-            git checkout -- drivers/Makefile drivers/Kconfig 2>/dev/null || true
-            rm -rf drivers/kernelsu "$HOME/kout" "$HOME/ksu-$T"
+            rm -rf drivers/kernelsu "$HOME/ksu-$T"
             mkdir -p drivers/kernelsu
-            if ! git clone --depth=1 -b "$T" https://github.com/tiann/KernelSU "$HOME/ksu-$T" 2>&1 | tail -3 | tee -a "$L"; then
+            if ! git clone --depth=1 -b "$T" https://github.com/tiann/KernelSU "$HOME/ksu-$T" 2>&1 | tail -2 | tee -a "$L"; then
               echo "CLONE_FAILED $T" | tee -a "$L"; continue
             fi
             if [ ! -d "$HOME/ksu-$T/kernel" ]; then echo "NO_KERNEL_DIR $T" | tee -a "$L"; continue; fi
             cp -a "$HOME/ksu-$T/kernel/." drivers/kernelsu/
-            if [ ! -f drivers/kernelsu/Kconfig ]; then echo "NO_KCONFIG $T" | tee -a "$L"; continue; fi
-            grep -q "obj-.*kernelsu" drivers/Makefile || echo 'obj-y += kernelsu/' >> drivers/Makefile
-            grep -q 'drivers/kernelsu/Kconfig' drivers/Kconfig || echo 'source "drivers/kernelsu/Kconfig"' >> drivers/Kconfig
-            for c in CONFIG_KSU=y "# CONFIG_KSU_LSM_SECURITY_HOOKS is not set"; do grep -qxF "$c" arch/arm64/configs/reborn_wt88047_64_defconfig || echo "$c" >> arch/arm64/configs/reborn_wt88047_64_defconfig; done
-            mkdir -p "$HOME/kout"
-            { make O="$HOME/kout" HOSTCFLAGS="-fcommon" reborn_wt88047_64_defconfig 2>&1 || true; } | tail -20 >> "$L"
-            [ -x "$HOME/kout/scripts/config" ] && "$HOME/kout/scripts/config" --file "$HOME/kout/.config" --enable KSU >/dev/null 2>&1 || true
-            grep -E '^CONFIG_KSU=|^# CONFIG_KSU' "$HOME/kout/.config" | tee -a "$L" || true
-            { make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" drivers/kernelsu/built-in.o 2>&1 || true; } | tail -150 >> "$L"
+            sed -i 's/^obj-$(CONFIG_KSU)/obj-y/' drivers/kernelsu/Makefile
+            grep -n '^obj-y' drivers/kernelsu/Makefile | head -2 | tee -a "$L"
+            { make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" drivers/kernelsu/kernelsu.o 2>&1 || true; } | tail -180 >> "$L"
             echo "--- first errors for $T ---" | tee -a "$L"
-            grep -E "error:|fatal error:|No rule to make target" "$L" | head -10 | tee -a "$L" || true
-            ls -l drivers/kernelsu/built-in.o 2>/dev/null | tee -a "$L" || echo "NO_OBJECT $T" | tee -a "$L"
+            grep -E "error:|fatal error:|No rule to make target" "$L" | head -8 | tee -a "$L" || true
+            ls -l drivers/kernelsu/kernelsu.o 2>/dev/null | tee -a "$L" || echo "NO_OBJECT $T" | tee -a "$L"
           done
 
       - name: Upload matrix

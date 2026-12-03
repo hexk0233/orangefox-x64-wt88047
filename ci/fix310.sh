@@ -56,3 +56,22 @@ if ! grep -q 'KERNEL_VERSION(4, 8, 0)' "$KC"; then
   ' "$KC" > "$KC.tmp" && mv "$KC.tmp" "$KC"
 fi
 echo "fix310 done"
+
+# 5) 3.10 cred.h does not pull in struct task_struct; current_uid()/current_cred()
+#    need <linux/sched.h> in front of them.
+for f in "$D"/*.c "$D"/*.h; do
+  case "$f" in *sched.h) continue ;; esac
+  if grep -qE 'current_uid\(|current_fsuid\(|current_cred\(\)|current->' "$f" &&
+     ! grep -q 'include <linux/sched.h>' "$f"; then
+    awk 'BEGIN { done = 0 }
+         !done && /^#include / { print "#include <linux/sched.h>"; done = 1 }
+         { print }' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+  fi
+done
+
+# 6) 3.10 has no linux/input-event-codes.h (introduced later); it lives in input.h
+if [ ! -f include/linux/input-event-codes.h ]; then
+  mkdir -p include/linux
+  printf '#ifndef _LINUX_INPUT_EVENT_CODES_H\n#define _LINUX_INPUT_EVENT_CODES_H\n#include <uapi/linux/input.h>\n#endif\n' > include/linux/input-event-codes.h
+fi
+echo "fix310 extra done"

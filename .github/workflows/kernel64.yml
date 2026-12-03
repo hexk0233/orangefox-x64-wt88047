@@ -19,6 +19,14 @@ on:
         description: 'build with SukiSU builtin driver? 1=yes'
         required: false
         default: '0'
+      log:
+        description: 'L1 kernel logging: LOG_BUF_SHIFT=18 + FTRACE/FUNCTION_TRACER + DYNAMIC_DEBUG + DEBUG_FS? 1=yes'
+        required: false
+        default: '0'
+      rtc:
+        description: 'RTC: set_time assigned unconditionally in qpnp-rtc.c? 1=yes'
+        required: false
+        default: '0'
       overlayfs:
         description: 'backport fs/overlayfs (3.18) into 3.10 kernel? 1=yes'
         required: false
@@ -146,7 +154,7 @@ jobs:
           mkdir -p "$K/fs/overlayfs"
           cp "$GITHUB_WORKSPACE"/ci/overlayfs/* "$K/fs/overlayfs/"
           cp "$GITHUB_WORKSPACE/ci/overlayfs_compat.py" "$K/ovl_compat.py"
-          cd "$K" && python3 ovl_compat.py fs/overlayfs fs
+          cd "$K" && python3 ovl_compat.py fs/overlayfs
           grep -q "overlayfs/Kconfig" "$K/fs/Kconfig" || echo 'source "fs/overlayfs/Kconfig"' >> "$K/fs/Kconfig"
           grep -q "fs/overlayfs/" "$K/fs/Makefile" || echo 'obj-$(CONFIG_OVERLAY_FS) += overlayfs/' >> "$K/fs/Makefile"
           cd "$K"
@@ -155,6 +163,40 @@ jobs:
           grep -q "^CONFIG_OVERLAY_FS=y" arch/arm64/configs/reborn_wt88047_64_defconfig || echo "CONFIG_OVERLAY_FS=y" >> arch/arm64/configs/reborn_wt88047_64_defconfig
           grep -q "^CONFIG_FS_POSIX_ACL=y" arch/arm64/configs/reborn_wt88047_64_defconfig || echo "CONFIG_FS_POSIX_ACL=y" >> arch/arm64/configs/reborn_wt88047_64_defconfig
           tail -3 arch/arm64/configs/reborn_wt88047_64_defconfig
+
+      - name: Log improvements (L1)
+        if: inputs.log == '1'
+        run: |
+          set -eux
+          cd "$HOME/kernel"
+          D=arch/arm64/configs/reborn_wt88047_64_defconfig
+          for c in CONFIG_LOG_BUF_SHIFT=18 CONFIG_FTRACE=y CONFIG_FUNCTION_TRACER=y CONFIG_FUNCTION_GRAPH_TRACER=y CONFIG_DYNAMIC_DEBUG=y CONFIG_DEBUG_FS=y CONFIG_PSTORE_FTRACE=y; do
+            k="${c%%=*}"
+            if grep -q "^${k}=" "$D"; then sed -i "s|^${k}=.*|${c}|" "$D"; else echo "${c}" >> "$D"; fi
+          done
+          tail -9 "$D"
+
+      - name: RTC enable set_time (source patch)
+        if: inputs.rtc == '1'
+        run: |
+          set -eux
+          cd "$HOME/kernel"
+          python3 - <<'PY'
+          import re
+          p="drivers/rtc/qpnp-rtc.c"
+          s=open(p).read()
+          old=re.search(r"
+s*if (rtc_dd->rtc_write_enable == true)s*
+s*qpnp_rtc_ops.set_time = qpnp_rtc_set_time;s*
+", s)
+          assert old, "rtc gate not found"
+          s=s[:old.start()]+"
+	qpnp_rtc_ops.set_time = qpnp_rtc_set_time;
+"+s[old.end():]
+          open(p,"w").write(s)
+          print("rtc set_time forced")
+          PY
+          grep -n "qpnp_rtc_ops.set_time" drivers/rtc/qpnp-rtc.c
 
       - name: Build Image.gz
         run: |

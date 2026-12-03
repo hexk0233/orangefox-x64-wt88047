@@ -75,3 +75,23 @@ if [ ! -f include/linux/input-event-codes.h ]; then
   printf '#ifndef _LINUX_INPUT_EVENT_CODES_H\n#define _LINUX_INPUT_EVENT_CODES_H\n#include <uapi/linux/input.h>\n#endif\n' > include/linux/input-event-codes.h
 fi
 echo "fix310 extra done"
+
+# 7) 3.10 struct file_operations has no ->read_iter; the .read() proxy path is
+#    used there instead. Compile the read_iter proxy out on old kernels.
+if ! grep -q "310: no read_iter in file_operations" "$D/ksud.c"; then
+  awk '
+  BEGIN { note = "/* 310: no read_iter in file_operations */" }
+  /^static ssize_t \(\*orig_read_iter\)/ {
+      print note; print "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 0, 0)"
+      print; print "#endif"; next
+  }
+  /^static ssize_t read_iter_proxy\(/ { print "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 0, 0)"; inproxy = 1 }
+  inproxy && /^}$/ { print; print "#endif"; inproxy = 0; next }
+  /^    orig_read_iter = file->f_op->read_iter;$/ {
+      print "#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 0, 0)"; print; inblock = 1; next
+  }
+  inblock && /^    }$/ { print; print "#endif"; inblock = 0; next }
+  { print }
+  ' "$D/ksud.c" > "$D/ksud.c.tmp" && mv "$D/ksud.c.tmp" "$D/ksud.c"
+  echo "ksud read_iter guarded"
+fi

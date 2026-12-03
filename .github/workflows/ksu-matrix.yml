@@ -40,12 +40,8 @@ jobs:
           printf 'ccflags-y += -include $(srctree)/drivers/kernelsu/compat_pre.h\n' >> drivers/kernelsu/Makefile
           for f in drivers/kernelsu/*.c drivers/kernelsu/*.h; do
             sed -i -E \
-              -e "s/current_uid\(\)\.val/__kuid_val(current_uid())/g" \
-              -e "s/current_fsuid\(\)\.val/__kuid_val(current_fsuid())/g" \
-              -e "s/([A-Za-z_][A-Za-z0-9_>-]*)->([a-z_]*gid)\.val/__kgid_val(\1->\2)/g" \
-              -e "s/([A-Za-z_][A-Za-z0-9_>-]*)->([a-z_]*uid)\.val/__kuid_val(\1->\2)/g" \
-              -e "s/(new_uid|old_uid)\.val/__kuid_val(\1)/g" \
-              -e "s/(new_gid|old_gid)\.val/__kgid_val(\1)/g" "$f"
+              -e "s/([A-Za-z_][A-Za-z0-9_]*)->([a-z_]*uid|[a-z_]*gid)\.val/\1->\2/g" \
+              -e "s/\b([a-z_]*uid|[a-z_]*gid)\.val/\1/g" "$f"
           done
           grep -rn "\.val" drivers/kernelsu | head -5 || true
           mkdir -p include/linux/sched

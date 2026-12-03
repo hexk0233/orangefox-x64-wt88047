@@ -47,4 +47,12 @@ if "ksu_handle_execveat_ksud" not in s:
     s = s[:brace+2] + inject + s[brace+2:]
     wr(p, s)
     print("patched fs/exec.c")
+
+# 3.10 has no d_is_reg(); ksud.c only uses it on file->f_path.dentry
+p = "drivers/kernelsu/ksud.c"
+s = rd(p)
+if "d_is_reg(" in s:
+    s = s.replace("d_is_reg(file->f_path.dentry)", "S_ISREG(file->f_path.dentry->d_inode->i_mode)")
+    wr(p, s)
+    print("patched d_is_reg -> S_ISREG")
 print("inline310b done")

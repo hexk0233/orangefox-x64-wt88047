@@ -95,3 +95,86 @@ if ! grep -q "310: no read_iter in file_operations" "$D/ksud.c"; then
   ' "$D/ksud.c" > "$D/ksud.c.tmp" && mv "$D/ksud.c.tmp" "$D/ksud.c"
   echo "ksud read_iter guarded"
 fi
+
+# 8) 3.10 SELinux has no `struct selinux_state` (added 4.14) and no policy
+#    replacement API like selinux_status_update_policyload: the KSU selinux
+#    rules engine can not be built there. Gate it on the same probe the KSU
+#    Makefile uses, and turn the affected entry points into -ENOSYS stubs.
+if ! grep -q '310: selinux_state is 4.14+' "$D/selinux/selinux.c"; then
+  # Makefile: rules.o only when struct selinux_state exists
+  if ! grep -q 'obj-y += rules.o$' "$D/selinux/Makefile"; then :; fi
+  awk '
+    /^obj-y \+= rules\.o$/ {
+      print "ifeq ($(shell grep -q \"struct selinux_state \" $(srctree)/security/selinux/include/security.h; echo $$?),0)"
+      print "obj-y += rules.o"
+      print "endif"
+      next
+    }
+    { print }
+  ' "$D/selinux/Makefile" > "$D/selinux/Makefile.tmp" && mv "$D/selinux/Makefile.tmp" "$D/selinux/Makefile"
+
+  awk '
+    BEGIN { note = "/* 310: selinux_state is 4.14+ */" }
+    /^    selinux_state\.enforcing = enforce;$/ {
+      print "#if defined(KSU_COMPAT_HAS_SELINUX_STATE)"; print; print "#else"
+      print "    extern int selinux_enforcing;"
+      print "    selinux_enforcing = enforce ? 1 : 0;"
+      print "#endif"; next
+    }
+    /^    if \(selinux_state\.disabled\) \{$/ {
+      print "#if defined(KSU_COMPAT_HAS_SELINUX_STATE)"; print; inblk = 1; next
+    }
+    inblk && /^    \}$/ { print; print "#endif"; inblk = 0; next }
+    /^    return selinux_state\.enforcing;$/ {
+      print "#if defined(KSU_COMPAT_HAS_SELINUX_STATE)"; print; print "#else"
+      print "    extern int selinux_enforcing;"
+      print "    return selinux_enforcing != 0;"
+      print "#endif"; next
+    }
+    { print }
+  ' "$D/selinux/selinux.c" > "$D/selinux/selinux.c.tmp" && mv "$D/selinux/selinux.c.tmp" "$D/selinux/selinux.c"
+
+  # declarations become conditional
+  awk '
+    /^void apply_kernelsu_rules\(\);$/ {
+      print "#if defined(KSU_COMPAT_HAS_SELINUX_STATE)"; print; print "#endif"; next
+    }
+    { print }
+  ' "$D/selinux/selinux.h" > "$D/selinux/selinux.h.tmp" && mv "$D/selinux/selinux.h.tmp" "$D/selinux/selinux.h"
+
+  # callers: ksud.c 3x, supercalls.c and core_hook.c extern+call
+  awk '
+    /^[ \t]*apply_kernelsu_rules\(\);$/ {
+      match($0, /^[ \t]*/); ind = substr($0, 1, RLENGTH)
+      print ind "#if defined(KSU_COMPAT_HAS_SELINUX_STATE)"; print; print ind "#endif"; next
+    }
+    /^extern int handle_sepolicy\(unsigned long arg3, void __user \*arg4\);$/ {
+      print "#if defined(KSU_COMPAT_HAS_SELINUX_STATE)"; print; print "#endif"; next
+    }
+    /^[ \t]*return handle_sepolicy\(cmd\.cmd, \(void __user \*\)cmd\.arg\);$/ {
+      match($0, /^[ \t]*/); ind = substr($0, 1, RLENGTH)
+      print ind "#if defined(KSU_COMPAT_HAS_SELINUX_STATE)"; print; print ind "#else"
+      print ind "return -ENOSYS;"; print ind "#endif"; next
+    }
+    /^[ \t]*return handle_sepolicy\(arg3, arg4\);$/ {
+      match($0, /^[ \t]*/); ind = substr($0, 1, RLENGTH)
+      print ind "#if defined(KSU_COMPAT_HAS_SELINUX_STATE)"; print; print ind "#else"
+      print ind "return -ENOSYS;"; print ind "#endif"; next
+    }
+    { print }
+  ' "$D/ksud.c" > "$D/ksud.c.tmp" && mv "$D/ksud.c.tmp" "$D/ksud.c"
+  for f in supercalls.c core_hook.c; do
+    awk '
+      /^extern int handle_sepolicy\(unsigned long arg3, void __user \*arg4\);$/ {
+        print "#if defined(KSU_COMPAT_HAS_SELINUX_STATE)"; print; print "#endif"; next
+      }
+      /^[ \t]*return handle_sepolicy\(/ {
+        match($0, /^[ \t]*/); ind = substr($0, 1, RLENGTH)
+        print ind "#if defined(KSU_COMPAT_HAS_SELINUX_STATE)"; print; print ind "#else"
+        print ind "return -ENOSYS;"; print ind "#endif"; next
+      }
+      { print }
+    ' "$D/$f" > "$D/$f.tmp" && mv "$D/$f.tmp" "$D/$f"
+  done
+  echo "selinux gated"
+fi

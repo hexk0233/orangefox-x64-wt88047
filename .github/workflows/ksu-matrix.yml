@@ -82,4 +82,6 @@ jobs:
           path: |
             /home/runner/result.log
             /home/runner/build.log
+            /home/runner/kout/arch/arm64/boot/Image.gz
+            /home/runner/kout/System.map
           if-no-files-found: warn

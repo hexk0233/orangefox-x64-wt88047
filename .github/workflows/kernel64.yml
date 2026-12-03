@@ -181,21 +181,7 @@ jobs:
         run: |
           set -eux
           cd "$HOME/kernel"
-          python3 - <<'PY'
-          import re
-          p="drivers/rtc/qpnp-rtc.c"
-          s=open(p).read()
-          old=re.search(r"
-s*if (rtc_dd->rtc_write_enable == true)s*
-s*qpnp_rtc_ops.set_time = qpnp_rtc_set_time;s*
-", s)
-          assert old, "rtc gate not found"
-          s=s[:old.start()]+"
-	qpnp_rtc_ops.set_time = qpnp_rtc_set_time;
-"+s[old.end():]
-          open(p,"w").write(s)
-          print("rtc set_time forced")
-          PY
+          python3 "$GITHUB_WORKSPACE/ci/rtc310.py"
           grep -n "qpnp_rtc_ops.set_time" drivers/rtc/qpnp-rtc.c
 
       - name: Build Image.gz

@@ -169,3 +169,21 @@ if ! grep -q "310: selinux_state is 4.14+" "$D/selinux/selinux.c"; then
   done
   echo "selinux entry points gated"
 fi
+# 8b) the KSU top-level Makefile names the sepolicy/rules objects directly
+#     (selinux/Makefile is not used), so gate them there as well.
+KM="$D/Makefile"
+if ! grep -q "310: selinux rules need 4.14+" "$KM"; then
+  awk '
+    /^kernelsu-objs \+= selinux\/sepolicy\.o$/ || /^kernelsu-objs \+= selinux\/rules\.o$/ {
+      if (!wrapped) {
+        print "# 310: selinux rules need 4.14+"
+        print "ifeq ($(shell grep -q \"struct selinux_state \" $(srctree)/security/selinux/include/security.h; echo $$?),0)"
+        wrapped = 1
+      }
+      print; next
+    }
+    { if (wrapped && !closed) { print "endif"; closed = 1 } print }
+    END { if (wrapped && !closed) print "endif" }
+  ' "$KM" > "$KM.tmp" && mv "$KM.tmp" "$KM"
+  echo "kernelsu-objs selinux rules gated"
+fi

@@ -1,0 +1,61 @@
+name: Build kernel payload (official LineageOS msm8916, arm64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'kernel branch (lineage-15.1 / lineage-16.0 / lineage-17.1)'
+        required: true
+        default: 'lineage-15.1'
+      defconfig:
+        description: 'arm64 defconfig name'
+        required: true
+        default: 'msm_defconfig'
+      extra:
+        description: 'append extra config fragments (space separated CONFIG_ lines)'
+        required: false
+        default: ''
+
+jobs:
+  kernel:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    steps:
+      - name: Env
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc git make python3 bzip2
+          df -h / | tail -1
+
+      - name: Clone toolchain and kernel
+        run: |
+          set -eux
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 "$HOME/tc"
+          git clone --depth=1 -b '${{ inputs.branch }}' https://github.com/LineageOS/android_kernel_cyanogen_msm8916 "$HOME/kernel"
+          cd "$HOME/kernel" && git log -1 --oneline
+          ls arch/arm64/configs/ | head -20
+
+      - name: Build
+        run: |
+          set -uo pipefail
+          cd "$HOME/kernel"
+          CFG='${{ inputs.defconfig }}'
+          if [ -n '${{ inputs.extra }}' ]; then printf '%s\n' '${{ inputs.extra }}' | tr ' ' '\n' >> "arch/arm64/configs/$CFG"; fi
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          "${CROSS_COMPILE}gcc" --version | head -1
+          mkdir -p "$HOME/kout"
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" "$CFG" 2>&1 | tee "$HOME/cfg.log" | tail -5
+          { make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" Image.gz; echo "IMAGE_EXIT=$?"; } 2>&1 | tee "$HOME/build.log" | tail -30
+          ls -l "$HOME/kout/arch/arm64/boot/" || true
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-arm64-kernel
+          path: |
+            /home/runner/cfg.log
+            /home/runner/build.log
+            /home/runner/kout/arch/arm64/boot/Image.gz
+            /home/runner/kout/System.map
+          if-no-files-found: warn

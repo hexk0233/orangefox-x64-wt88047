@@ -1,0 +1,75 @@
+name: KSU version compatibility matrix (3.10 arm64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: 'KernelSU tags to probe (space separated)'
+        required: true
+        default: 'v1.0.5 v2.0.0 v2.1.2 v3.0.0 v3.3.1'
+
+jobs:
+  matrix:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    steps:
+      - name: Env
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc git make python3 bzip2
+          df -h / | tail -1
+
+      - name: Clone toolchain and target kernel
+        run: |
+          set -eux
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 "$HOME/tc"
+          git clone --depth=1 -b RebornKernel-O-64 https://github.com/Redmi2BR/android_kernel_wingtech_msm8916_64 "$HOME/kernel"
+          git clone --depth=1 -b shinelotus https://github.com/RainbowXie/kernel_xiaomi_msm8956 "$HOME/donor"
+          ls "$HOME/donor/drivers/kernelsu" | head -30
+          grep -n "KSU_VERSION" "$HOME/donor/drivers/kernelsu/version.h" 2>/dev/null || grep -rn "KSU_VERSION" "$HOME/donor/drivers/kernelsu" | head -5
+
+      - name: Prepare base tree (dir-only KSU placeholder)
+        run: |
+          set -eux
+          cd "$HOME/kernel"
+          mkdir -p drivers/kernelsu
+          grep -q "drivers/kernelsu/Kconfig" drivers/Kconfig || echo 'source "drivers/kernelsu/Kconfig"' >> drivers/Kconfig
+          grep -q "obj-.*CONFIG_KSU.*kernelsu" drivers/Makefile || echo 'obj-$(CONFIG_KSU) += kernelsu/' >> drivers/Makefile
+          for c in CONFIG_KSU=y "# CONFIG_KSU_LSM_SECURITY_HOOKS is not set" CONFIG_KSU_DEBUG=n; do grep -qxF "$c" arch/arm64/configs/reborn_wt88047_64_defconfig || echo "$c" >> arch/arm64/configs/reborn_wt88047_64_defconfig; done
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          mkdir -p "$HOME/kout"
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" reborn_wt88047_64_defconfig > "$HOME/cfg.log" 2>&1 || tail -20 "$HOME/cfg.log"
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" prepare modules_prepare -j"$(nproc --all)" > "$HOME/prep.log" 2>&1 || tail -20 "$HOME/prep.log"
+          ls "$HOME/kout/include/generated/autoconf.h" >/dev/null
+
+      - name: Probe each tag
+        run: |
+          set -uo pipefail
+          cd "$HOME/kernel"
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          mkdir -p "$HOME/matrix"
+          for T in ${{ inputs.tags }}; do
+            echo "=================== $T ===================" | tee "$HOME/matrix/$T.log"
+            rm -rf drivers/kernelsu && mkdir -p drivers/kernelsu
+            if ! git clone --depth=1 -b "$T" https://github.com/tiann/KernelSU "$HOME/ksu-$T" 2>>"$HOME/matrix/$T.log"; then
+              echo "CLONE_FAILED $T" | tee -a "$HOME/matrix/$T.log"; continue
+            fi
+            if [ -d "$HOME/ksu-$T/kernel" ]; then cp -a "$HOME/ksu-$T/kernel/." drivers/kernelsu/; else echo "NO_KERNEL_DIR $T" | tee -a "$HOME/matrix/$T.log"; continue; fi
+            ls drivers/kernelsu | head -5 | tee -a "$HOME/matrix/$T.log"
+            # 有些版本的 Makefile 只给 GKI 用，先照原样试
+            { make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" drivers/kernelsu/built-in.o 2>&1 || true; } | tail -200 >> "$HOME/matrix/$T.log"
+            echo "--- first errors for $T ---" | tee -a "$HOME/matrix/$T.log"
+            grep -E "error:|fatal error:" "$HOME/matrix/$T.log" | head -12 | tee -a "$HOME/matrix/$T.log" || true
+          done
+          ls -la "$HOME/matrix"
+
+      - name: Upload matrix
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ksu-matrix-logs
+          path: |
+            /home/runner/matrix/*.log
+            /home/runner/cfg.log
+            /home/runner/prep.log
+          if-no-files-found: warn

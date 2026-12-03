@@ -9,7 +9,7 @@ pub fn mount_ext4(source: impl AsRef<Path>, target: impl AsRef<Path>) -> Result<
     let lo = new_loopback.path().ok_or(anyhow!("no loop"))?;
     let tgt = target.as_ref();
     match fsopen("ext4", FsOpenFlags::FSOPEN_CLOEXEC) {
-        Ok(fs) => {
+        std::result::Result::Ok(fs) => {
             let fsfd = fs.as_fd();
             fsconfig_set_string(fsfd, "source", &lo)?;
             fsconfig_create(fsfd)?;
@@ -22,7 +22,7 @@ pub fn mount_ext4(source: impl AsRef<Path>, target: impl AsRef<Path>) -> Result<
                 MoveMountFlags::MOVE_MOUNT_F_EMPTY_PATH,
             )?;
         }
-        Err(e) => {
+        std::result::Result::Err(e) => {
             warn!("fsopen ext4 failed: {:#}, fallback to mount(2)", e);
             let src = std::ffi::CString::new(lo.to_string_lossy().to_string())?;
             let dst = std::ffi::CString::new(tgt.to_string_lossy().to_string())?;

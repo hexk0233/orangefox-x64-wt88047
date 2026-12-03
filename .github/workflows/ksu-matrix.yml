@@ -1,64 +1,63 @@
-name: KSU version compatibility matrix (3.10 arm64)
+name: KSU matrix (3.10 arm64, full build)
 
 on:
   workflow_dispatch:
     inputs:
       tags:
-        description: 'KernelSU tags to probe (space separated)'
+        description: 'tags (comma separated)'
         required: true
-        default: 'v1.0.5 v2.0.0 v2.1.2 v3.0.0 v3.3.1'
+        default: 'v2.0.0,v2.1.2'
 
 jobs:
-  matrix:
+  probe:
     runs-on: ubuntu-22.04
-    timeout-minutes: 150
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: ${{ fromJSON(format('["{0}"]', replace(inputs.tags, ',', '","'))) }}
     steps:
       - name: Env
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc git make python3 bzip2 python2 python2.7
           sudo ln -sf /usr/bin/python2.7 /usr/local/bin/python
-          df -h / | tail -1
 
-      - name: Clone toolchain and target kernel
+      - name: Clone toolchain and kernel
         run: |
           set -eux
           git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 "$HOME/tc"
           git clone --depth=1 -b RebornKernel-O-64 https://github.com/Redmi2BR/android_kernel_wingtech_msm8916_64 "$HOME/kernel"
+          git clone --depth=1 -b "${{ matrix.tag }}" https://github.com/tiann/KernelSU "$HOME/ksu"
 
-      - name: Probe each tag
+      - name: Prepare tree
         run: |
           set -uo pipefail
-          mkdir -p "$HOME/matrix"
-          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
           cd "$HOME/kernel"
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
           mkdir -p "$HOME/kout"
-          make O="$HOME/kout" HOSTCFLAGS="-fcommon" reborn_wt88047_64_defconfig > "$HOME/defconfig.log" 2>&1 || true
-          make O="$HOME/kout" HOSTCFLAGS="-fcommon" prepare -j"$(nproc --all)" > "$HOME/prep.log" 2>&1 || true
-          for T in ${{ inputs.tags }}; do
-            L="$HOME/matrix/$T.log"
-            echo "=================== $T ===================" | tee "$L"
-            rm -rf drivers/kernelsu "$HOME/ksu-$T"
-            mkdir -p drivers/kernelsu
-            if ! git clone --depth=1 -b "$T" https://github.com/tiann/KernelSU "$HOME/ksu-$T" 2>&1 | tail -2 | tee -a "$L"; then
-              echo "CLONE_FAILED $T" | tee -a "$L"; continue
-            fi
-            if [ ! -d "$HOME/ksu-$T/kernel" ]; then echo "NO_KERNEL_DIR $T" | tee -a "$L"; continue; fi
-            cp -a "$HOME/ksu-$T/kernel/." drivers/kernelsu/
-            sed -i 's/^obj-$(CONFIG_KSU)/obj-y/' drivers/kernelsu/Makefile
-            grep -q 'kernelsu' drivers/Makefile || echo 'obj-y += kernelsu/' >> drivers/Makefile
-            grep -n 'kernelsu' drivers/Makefile | tee -a "$L"
-            grep -n '^obj-y' drivers/kernelsu/Makefile | head -2 | tee -a "$L"
-            { make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" drivers/kernelsu/kernelsu.o 2>&1 || true; } | tail -180 >> "$L"
-            echo "--- first errors for $T ---" | tee -a "$L"
-            grep -E "error:|fatal error:|No rule to make target" "$L" | head -8 | tee -a "$L" || true
-            ls -l drivers/kernelsu/kernelsu.o 2>/dev/null | tee -a "$L" || echo "NO_OBJECT $T" | tee -a "$L"
-          done
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" reborn_wt88047_64_defconfig >/dev/null 2>&1 || true
+          rm -rf drivers/kernelsu && cp -a "$HOME/ksu/kernel" drivers/kernelsu
+          sed -i 's/^obj-$(CONFIG_KSU)/obj-y/' drivers/kernelsu/Makefile
+          grep -q 'kernelsu' drivers/Makefile || echo 'obj-y += kernelsu/' >> drivers/Makefile
+          printf '\n#ifndef TWA_RESUME\n#define TWA_RESUME true\n#endif\n' >> drivers/kernelsu/kernel_compat.h
+          echo "== tag ${{ matrix.tag }} ==" > "$HOME/result.log"
 
-      - name: Upload matrix
+      - name: Build
+        run: |
+          set -uo pipefail
+          cd "$HOME/kernel"
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          { make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" Image.gz > "$HOME/build.log" 2>&1; echo "EXIT=$?" >> "$HOME/result.log"; } || true
+          { echo "--- errors ---"; grep -E "error:|fatal error:|No rule to make target" "$HOME/build.log" | head -10 >> "$HOME/result.log" || true; ls -l "$HOME/kout/arch/arm64/boot/Image.gz" >> "$HOME/result.log" 2>/dev/null || echo NO_IMAGE >> "$HOME/result.log"; } || true
+          cat "$HOME/result.log"
+
+      - name: Upload result
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ksu-matrix-logs
-          path: /home/runner/matrix/*.log
+          name: result-${{ matrix.tag }}
+          path: |
+            /home/runner/result.log
+            /home/runner/build.log
           if-no-files-found: warn

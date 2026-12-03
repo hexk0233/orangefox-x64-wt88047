@@ -77,7 +77,7 @@ if "ksu_group_at" not in s:
 s = s.replace("group_info->gid[i] = kgid;",
               "*ksu_group_at(group_info, i) = kgid;")
 s = s.replace("groups_sort(group_info);", "ksu_groups_sort(group_info);")
-s = s.replace("\tatomic_set(&current->seccomp.filter_count, 0);\n",
+s = re.sub(r"^.*current->seccomp\.filter_count.*$", "\t/* 3.10: no seccomp.filter_count field exists */", s, flags=re.M)
               "\t/* 3.10: no seccomp.filter_count field exists */\n")
 p.write_text(s)
 
@@ -107,19 +107,5 @@ void ksu_seccomp_allow_cache(struct seccomp_filter *filter, int nr)
     guard = ("#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 8, 0)\n"
              "/* 4.8+: the real seccomp_filter carries an action_cache */\n")
     p.write_text(head + guard + tail + stub)
-
-# --- 3) real assignments instead of __kuid_val(x) = ... --------------------
-def fix_assign(m):
-    indent, target, rhs, typ = m.group(1), m.group(2), m.group(4), m.group(3)
-    init = "KUIDT_INIT" if typ == "kuid" else "KGIDT_INIT"
-    return f"{indent}{target} = {init}({rhs});"
-
-pat = re.compile(r"^(\s*)__k(uid|gid)_val\(([A-Za-z_][A-Za-z0-9_.>\-]*)\)\s*=\s*([^;]+);$", re.M)
-for f in d.glob("*.c"):
-    s = f.read_text()
-    s2 = pat.sub(fix_assign, s)
-    if s2 != s:
-        f.write_text(s2)
-        print("fixed kuid/kgid assignments in", f.name)
 
 print("fix310 done")

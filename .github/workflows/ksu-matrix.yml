@@ -77,8 +77,7 @@ jobs:
         run: |
           set -uo pipefail
           python3 "$GITHUB_WORKSPACE/ci/inline310.py" "$HOME/kernel" 2>&1 | tee -a "$HOME/result.log"
-          python3 "$GITHUB_WORKSPACE/ci/inline310e.py" "$HOME/kernel" 2>&1 | tee -a "$HOME/result.log"
-          python3 "$GITHUB_WORKSPACE/ci/inline310f.py" "$HOME/kernel" 2>&1 | tee -a "$HOME/result.log"
+          python3 "$GITHUB_WORKSPACE/ci/inline310g.py" "$HOME/kernel" 2>&1 | tee -a "$HOME/result.log"
       - name: Build
         run: |
           set -uo pipefail

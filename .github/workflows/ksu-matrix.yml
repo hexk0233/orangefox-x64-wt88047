@@ -84,7 +84,7 @@ jobs:
           cd "$HOME/kernel"
           export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
           { make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" Image.gz > "$HOME/build.log" 2>&1; echo "EXIT=$?" >> "$HOME/result.log"; } || true
-          { echo "--- errors ---"; grep -E "error:|fatal error:|No rule to make target" "$HOME/build.log" | head -10 >> "$HOME/result.log" || true; ls -l "$HOME/kout/arch/arm64/boot/Image.gz" >> "$HOME/result.log" 2>/dev/null || echo NO_IMAGE >> "$HOME/result.log"; } || true
+          { echo "--- errors ---"; grep -E "error:|fatal error:|Error [0-9]|undefined reference|recipe for target" "$HOME/build.log" | head -20 >> "$HOME/result.log" || true; echo "--- tail ---" >> "$HOME/result.log"; tail -25 "$HOME/build.log" >> "$HOME/result.log" 2>/dev/null || true; ls -l "$HOME/kout/arch/arm64/boot/Image.gz" >> "$HOME/result.log" 2>/dev/null || echo NO_IMAGE >> "$HOME/result.log"; } || true
           cat "$HOME/result.log"
 
       - name: Upload result

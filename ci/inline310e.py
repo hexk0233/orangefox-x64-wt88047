@@ -10,13 +10,16 @@ decls = (
     "extern void on_post_fs_data(void);\n"
     "static void ksu_post_fs_data_dw(struct work_struct *w)\n"
     "{\n"
-    "\tpr_info(\"ksu: late post-fs-data init (inline, no kprobes)\\n\");\n"
+    "\tpr_info(\"ksu: late post-fs-data init (no kprobes)\\n\");\n"
     "\ton_post_fs_data();\n"
     "}\n"
     "static DECLARE_DELAYED_WORK(ksu_post_fs_data_wq, ksu_post_fs_data_dw);\n\n"
 )
 t = t.replace(anchor, decls + anchor, 1)
-t = t.replace("\tksu_throne_tracker_init();\n",
-              "\tksu_throne_tracker_init();\n\tschedule_delayed_work(&ksu_post_fs_data_wq, 15 * HZ);\n", 1)
+
+def _ins(m):
+    return m.group(0) + "\n" + m.group(1) + "schedule_delayed_work(&ksu_post_fs_data_wq, 15 * HZ);"
+
+t = re.sub(r"^([ \t]*)ksu_throne_tracker_init\(\);$", _ins, t, count=1, flags=re.M)
 src.write_text(t)
 print("patched", src)

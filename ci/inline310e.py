@@ -16,9 +16,10 @@ if "ksu_post_fs_data_wq" not in t:
         "static DECLARE_DELAYED_WORK(ksu_post_fs_data_wq, ksu_post_fs_data_dw);\n\n"
     )
     t = t.replace(anchor, decls + anchor, 1)
+    t = t.replace("\tksu_feature_init();", "\tpr_err(\"ksu: build marker MARK7 (lateinit2+8s)\\n\");\n\tksu_feature_init();", 1)
 
     def _ins(m):
-        return m.group(0) + "\n" + m.group(1) + "schedule_delayed_work(&ksu_post_fs_data_wq, 25 * HZ);"
+        return m.group(0) + "\n" + m.group(1) + "schedule_delayed_work(&ksu_post_fs_data_wq, 8 * HZ);"
 
     t = re.sub(r"^([ \t]*)ksu_throne_tracker_init\(\);$", _ins, t, count=1, flags=re.M)
     kc.write_text(t)

@@ -1,0 +1,100 @@
+name: KSU kernel-only (3.10 arm64, no OFox build)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  kernel:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    env:
+      KSU_TAG: v2.0.0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Env
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc git make python3 bzip2 python2 python2.7
+          sudo ln -sf /usr/bin/python2.7 /usr/local/bin/python
+
+      - name: Clone toolchain and kernel
+        run: |
+          set -eux
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 "$HOME/tc"
+          git clone --depth=1 -b RebornKernel-O-64 https://github.com/Redmi2BR/android_kernel_wingtech_msm8916_64 "$HOME/kernel"
+          git clone --depth=1 -b "${{ env.KSU_TAG }}" https://github.com/tiann/KernelSU "$HOME/ksu"
+
+      - name: Prepare tree
+        run: |
+          set -uo pipefail
+          cd "$HOME/kernel"
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          mkdir -p "$HOME/kout"
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" reborn_wt88047_64_defconfig >/dev/null 2>&1 || true
+          scripts/config --file "$HOME/kout/.config" --enable KPROBES --enable KALLSYMS
+          yes "" | make O="$HOME/kout" silentoldconfig >/dev/null 2>&1 || true
+          rm -rf drivers/kernelsu && cp -a "$HOME/ksu/kernel" drivers/kernelsu
+          sed -i 's/^obj-$(CONFIG_KSU)/obj-y/' drivers/kernelsu/Makefile
+          sed -i "s#ccflags-y += -DKSU_VERSION=16#ccflags-y += -DKSU_VERSION=22001#" drivers/kernelsu/Makefile
+          sed -i 's/20000 + $(KSU_GIT_VERSION)/22001 + 0/' drivers/kernelsu/Makefile
+          echo "ccflags-y += -DCONFIG_KSU_DEBUG" >> drivers/kernelsu/Makefile
+          echo "KSU_VERSION pinned: $(grep -o 'KSU_VERSION=[0-9]*' drivers/kernelsu/Makefile | head -1)" >> "$HOME/result.log"
+          grep -n KSU_VERSION drivers/kernelsu/Makefile | tail -2
+          grep -q 'kernelsu' drivers/Makefile || echo 'obj-y += kernelsu/' >> drivers/Makefile
+          printf '\n#ifndef TWA_RESUME\n#define TWA_RESUME true\n#endif\n' >> drivers/kernelsu/kernel_compat.h
+          printf '#ifndef KSU_COMPAT_PRE\n#define KSU_COMPAT_PRE\n#ifndef TWA_RESUME\n#define TWA_RESUME true\n#endif\n#endif\n' > drivers/kernelsu/compat_pre.h
+          printf 'ccflags-y += -include $(srctree)/drivers/kernelsu/compat_pre.h\n' >> drivers/kernelsu/Makefile
+          for pass in 1 2 3; do
+            for f in drivers/kernelsu/*.c drivers/kernelsu/*.h; do
+              sed -i -E -e 's/([A-Za-z_][A-Za-z0-9_]*)->([a-z_]*uid|[a-z_]*gid)\.val([^A-Za-z0-9_]|$)/\1->\2\3/g' -e 's/([^A-Za-z0-9_])([a-z_]*uid|[a-z_]*gid)\.val([^A-Za-z0-9_]|$)/\1\2\3/g' -e 's/(current_uid|current_fsuid|current_euid|current_gid|current_fsgid)\(\)\.val/\1()/g' "$f"
+            done
+          done
+          grep -rn "\.val" drivers/kernelsu | head -5 || true
+          mkdir -p include/linux/sched
+          for h in task_stack signal task mm sched; do
+            [ -f "include/linux/sched/$h.h" ] || printf '#include <linux/sched.h>\n' > "include/linux/sched/$h.h"
+          done
+          [ -f include/linux/uaccess.h ] || printf '#include <asm/uaccess.h>\n' > include/linux/uaccess.h
+          ls include/linux/sched/
+          sed -i 's/full_name_hash(NULL, dirpath, strlen(dirpath))/full_name_hash(dirpath, strlen(dirpath))/' drivers/kernelsu/throne_tracker.c
+          grep -n "full_name_hash" drivers/kernelsu/throne_tracker.c | tee -a "$HOME/result.log" || true
+          cp "$GITHUB_WORKSPACE"/ci/pkg_observer_310.inc /tmp/wrap310.c
+          awk -v wf=/tmp/wrap310.c '/^static const struct fsnotify_ops ksu_ops = \{/ && !done { while ((getline line < wf) > 0) print line; done=1 } { print }' drivers/kernelsu/pkg_observer.c > /tmp/po.c && mv /tmp/po.c drivers/kernelsu/pkg_observer.c
+          sed -i 's/\.handle_inode_event = ksu_handle_inode_event,/.handle_event = ksu_handle_event_310,/' drivers/kernelsu/pkg_observer.c
+          grep -n "handle_event" drivers/kernelsu/pkg_observer.c | tee -a "$HOME/result.log" || true
+          echo "== tag ${{ env.KSU_TAG }} ==" > "$HOME/result.log"
+          grep -c '^CONFIG_KPROBES=y' "$HOME/kout/.config" >> "$HOME/result.log" || true
+          cp "$GITHUB_WORKSPACE"/ci/fix310.sh /tmp/fix310.sh
+          cp "$GITHUB_WORKSPACE"/ci/group310.inc /tmp/group310.inc
+          sh /tmp/fix310.sh drivers/kernelsu | tee -a "$HOME/result.log"
+          [ -f include/linux/compiler_types.h ] || printf '#ifndef _LINUX_COMPILER_TYPES_H\n#define _LINUX_COMPILER_TYPES_H\n#include <linux/compiler.h>\n#include <linux/compiler-gcc.h>\n#endif\n' > include/linux/compiler_types.h
+
+      - name: Inline hooks (no kprobes)
+        run: |
+          set -uo pipefail
+          python3 "$GITHUB_WORKSPACE/ci/inline310.py" "$HOME/kernel" 2>&1 | tee -a "$HOME/result.log"
+          python3 "$GITHUB_WORKSPACE/ci/spec310.py" "$HOME/kernel" 2>&1 | tee -a "$HOME/result.log"
+
+          python3 "$GITHUB_WORKSPACE/ci/off310.py" "$HOME/kernel" 2>&1 | tee -a "$HOME/result.log"
+      - name: Build
+        run: |
+          set -uo pipefail
+          cd "$HOME/kernel"
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          { make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" Image.gz > "$HOME/build.log" 2>&1; echo "EXIT=$?" >> "$HOME/result.log"; } || true
+          { echo "--- errors ---"; grep -E "error:|fatal error:|Error [0-9]|undefined reference|recipe for target" "$HOME/build.log" | head -20 >> "$HOME/result.log" || true; echo "--- tail ---" >> "$HOME/result.log"; tail -25 "$HOME/build.log" >> "$HOME/result.log" 2>/dev/null || true; ls -l "$HOME/kout/arch/arm64/boot/Image.gz" >> "$HOME/result.log" 2>/dev/null || echo NO_IMAGE >> "$HOME/result.log"; } || true
+          cat "$HOME/result.log"
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ env.KSU_TAG }}
+          path: |
+            /home/runner/result.log
+            /home/runner/build.log
+            /home/runner/kout/arch/arm64/boot/Image.gz
+            /home/runner/kout/System.map
+          if-no-files-found: warn

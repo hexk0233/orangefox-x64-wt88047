@@ -66,6 +66,14 @@ patch("drivers/input/input.c",
        "\t}\n"),
       "ksu_handle_input_handle_event")
 
+# 3b) ksud.c -- ksu_handle_vfs_read() is static in v2.0.0; manual integration needs it visible
+p = base / "drivers/kernelsu/ksud.c"
+t = p.read_text()
+if "static int ksu_handle_vfs_read(" in t:
+    t = t.replace("static int ksu_handle_vfs_read(", "int ksu_handle_vfs_read(", 1)
+    p.write_text(t)
+    print("patched ksud.c ksu_handle_vfs_read static -> extern")
+
 # 4) ksud.c -- d_is_reg() is 4.10+, use S_ISREG() on 3.10
 p = base / "drivers/kernelsu/ksud.c"
 t = p.read_text()

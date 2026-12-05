@@ -1,0 +1,71 @@
+name: build-4.9
+
+# 4.9 spike: LineageOS msm8937 lineage-20 (Linux 4.9.337) 底座可行性
+#  目的：验证 (1) 树能编出 Image；(2) arm64 KPROBES 在=KSU v2 原生路线成立；
+#        (3) msm8916.dtsi/msm8916-mtp.dtb 能编。
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        default: 'msm8937_defconfig'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: cache toolchain
+        uses: actions/cache@v4
+        with:
+          path: /opt/tc49
+          key: tc49-aarch64-gcc49-v1
+
+      - name: clone 4.9 tree
+        run: git clone --depth=1 -b lineage-20 https://github.com/LineageOS/android_kernel_xiaomi_msm8937 kernel
+
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential bc bison flex libssl-dev libfdt-dev device-tree-compiler cpio
+
+      - name: toolchain gcc4.9
+        run: |
+          if [ ! -x /opt/tc49/bin/aarch64-linux-android-gcc ]; then
+            git clone --depth=1 -q https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 /opt/tc49
+          fi
+          /opt/tc49/bin/aarch64-linux-android-gcc --version | head -1
+
+      - name: build kernel
+        run: |
+          set -e
+          export CROSS_COMPILE=/opt/tc49/bin/aarch64-linux-android-
+          make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out ${{ inputs.config }}
+          grep -E "HAVE_KPROBES|KPROBES=" out/.config | head -3 || true
+          make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out -j$(nproc) Image dtbs 2>&1 | tee build.log || (echo "---- build tail ----"; tail -80 build.log; exit 1)
+          make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out Image.gz 2>/dev/null || true
+          ls -l out/arch/arm64/boot/Image* out/arch/arm64/boot/dts/qcom/*.dtb | head -20
+          grep -E "CONFIG_(ARCH_QCOM|ARCH_MSM8916|ARM64)=|CONFIG_KPROBES=" out/.config || true
+          strings -a out/arch/arm64/boot/Image | grep -m2 "Linux version" || true
+
+      - name: publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="49-spike-${{ github.run_number }}"
+          gh release create "$TAG" --repo "${{ github.repository }}" --title "4.9 spike $TAG" --notes "msm8937 lineage-20 4.9.337 build sanity" || true
+          gh release upload "$TAG" out/arch/arm64/boot/Image out/arch/arm64/boot/Image.gz out/arch/arm64/boot/dts/qcom/msm8916-mtp.dtb out/.config --repo "${{ github.repository }}" --clobber || true
+          echo "release: https://github.com/${{ github.repository }}/releases/tag/$TAG"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: spike-49-${{ github.run_number }}
+          path: |
+            build.log
+            out/.config
+            out/arch/arm64/boot/Image*

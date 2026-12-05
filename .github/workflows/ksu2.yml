@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       trace:
-        description: 'insert dsh310: step markers? 1=yes 0=no'
-        required: true
-        default: '1'
+        description: 'device-side dsh310: markers? (default 0 = phone stays clean)'
+        required: false
+        default: '0'
 
 jobs:
   kernel:
@@ -66,13 +66,19 @@ jobs:
           set -uo pipefail
           python3 "$GITHUB_WORKSPACE/ci/trace310.py" "$HOME/kernel" 2>&1 | tee -a "$HOME/result.log"
 
-      - name: Patch manifest
+      - name: Patch audit (what changed, verified in the build log)
         run: |
           set -uo pipefail
           cd "$HOME/kernel"
-          { git diff > "$HOME/ksu2-310.diff" 2>/dev/null || true; } 
-          wc -l "$HOME/ksu2-310.diff" >> "$HOME/result.log" || true
-          grep -c 'dsh310:' drivers/kernelsu/*.c >> "$HOME/result.log" || true
+          echo "===== changed files =====" | tee -a "$HOME/result.log"
+          git diff --stat | tee -a "$HOME/result.log"
+          git diff > "$HOME/ksu2-310.diff"
+          echo "===== key call sites =====" | tee -a "$HOME/result.log"
+          grep -nE "ksu_handle_execveat_ksud|ksu_handle_vfs_read|ksu_handle_input_handle_event" fs/exec.c fs/read_write.c drivers/input/input.c | tee -a "$HOME/result.log" || true
+          echo "===== fsnotify 3.10 calls =====" | tee -a "$HOME/result.log"
+          grep -nE "fsnotify_init_mark|fsnotify_add_mark|handle_event|handle_inode_event" drivers/kernelsu/pkg_observer.c | tee -a "$HOME/result.log" || true
+          echo "===== version pin =====" | tee -a "$HOME/result.log"
+          grep -nE "KSU_VERSION|obj-y \+= kernelsu" drivers/kernelsu/Makefile drivers/Makefile | tee -a "$HOME/result.log" || true
 
       - name: Build Image.gz
         run: |

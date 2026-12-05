@@ -36,6 +36,9 @@ jobs:
         run: |
           set -e
           export CROSS_COMPILE=/opt/tc/bin/aarch64-linux-android-
+          CFG=kernel/arch/arm64/configs/${{ inputs.config }}
+          printf 'CONFIG_VT=y\nCONFIG_VT_CONSOLE=y\nCONFIG_FRAMEBUFFER_CONSOLE=y\nCONFIG_FONT_8x16=y\nCONFIG_LOGO=y\n' >> $CFG
+          echo 'extra configs appended';
           make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out ${{ inputs.config }}
           make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out -j$(nproc) Image dtbs
           ls -la out/arch/arm64/boot/Image

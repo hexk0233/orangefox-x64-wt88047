@@ -59,37 +59,39 @@ jobs:
             grep -nE "otm1285|pref-prim-pan" $D || true
           fi
 
-      - name: rewrite ramoops for 4.4 + device address
+      - name: rewrite ramoops (qcom android,ramoops-* binding used by this 4.4 tree)
         run: |
-          python3 - <<'PY'
+          python3 - <<PY
           import re, pathlib
           p = pathlib.Path("kernel/arch/arm/boot/dts/qcom/msm8916-wt88047-m1.dts")
           s = p.read_text()
-          # 删掉我们自己的 memreserve（保留区改由 DT 声明，且地址换成设备真实值）
           s = re.sub(r"^/memreserve/.*\n", "", s, flags=re.M)
-          # 重新声明本机真实 pstore 区（memblock 必须保留，否则 ramoops 写到的内存会被别人占）
-          s = s.replace("/ {", "/memreserve/ 0x00000000 0x8c400000 0x00100000;\n/ {", 1)
-          new_node = """\tramoops: ramoops@8c400000 {
+          node = """\tramoops: ramoops@8c400000 {
           \t\tcompatible = "ramoops";
           \t\tstatus = "okay";
-          \t\treg = <0x8c400000 0x00100000>;
-          \t\trecord-size = <0x0>;
-          \t\tconsole-size = <0x80000>;
-          \t\tpmsg-size = <0x40000>;
-          \t\tftrace-size = <0x0>;
+          \t\tandroid,ramoops-buffer-start = <0x8c400000>;
+          \t\tandroid,ramoops-buffer-size  = <0x00100000>;
+          \t\tandroid,ramoops-console-size = <0x00080000>;
+          \t\tandroid,ramoops-pmsg-size    = <0x00040000>;
+          \t\tandroid,ramoops-record-size  = <0x0>;
+          \t\tandroid,ramoops-ftrace-size  = <0x0>;
           \t};
-
           """
-          # 替换整个 ramoops 节点（从标签行到匹配的 };）
-          s2, n = re.subn(r"\tramoops: ramoops@[0-9a-f]+ \{.*?\n\t\};\n\n?",
-                          new_node, s, flags=re.S)
+          s, n = re.subn(r"\tramoops: ramoops@[0-9a-f]+ \{.*?\n\t\};\n\n?", node, s, flags=re.S)
           if n == 0:
-              # 没有就插在 &soc { 后面
-              s2 = s.replace("&soc {", "&soc {\n" + new_node, 1)
-          p.write_text(s2)
-          print("ramoops node rewritten:", n, "replacement(s)")
+              s = s.replace("&soc {", "&soc {\n" + node, 1)
+          # 放在 /dts-v1/ 之后声明保留区（FDT 预留表，memblock 会扣掉）
+          lines = s.splitlines(True)
+          out = []
+          for ln in lines:
+              out.append(ln)
+              if ln.lstrip().startswith("/dts-v1/"):
+                  out.append("/memreserve/ 0x8c400000 0x00100000;\n")
+          s = "".join(out)
+          p.write_text(s)
+          print("ramoops rewritten:", n)
           PY
-          grep -n -A8 "ramoops@" kernel/arch/arm/boot/dts/qcom/msm8916-wt88047-m1.dts || true
+          grep -n -A10 "ramoops@" kernel/arch/arm/boot/dts/qcom/msm8916-wt88047-m1.dts | head -14
 
       - name: deps
         run: |
@@ -136,7 +138,7 @@ jobs:
           ./kernel/scripts/config --file out/.config -e PSTORE -e PSTORE_RAM -e PSTORE_CONSOLE -e PSTORE_PMSG -e FRAMEBUFFER_CONSOLE -e VT -e PRINTK_TIME -d PSTORE_FTRACE
           make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out olddefconfig
           grep -E '^CONFIG_(PSTORE|FRAMEBUFFER_CONSOLE|VT)=' out/.config || true
-          make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out -j$(nproc) Image dtbs
+          make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out -j$(nproc) Image dtbs 2>&1 | tee build.log || (echo "---- build tail ----"; tail -60 build.log; exit 1)
           ls -l out/arch/arm64/boot/Image
 
       - name: dtbtool (QCDT v2)
@@ -152,6 +154,7 @@ jobs:
             const n=b.readUInt32LE(8);
             for(let i=0;i<Math.min(n,4);i++){const o=12+i*24;console.log(i,"plat",b.readUInt32LE(o),"var",b.readUInt32LE(o+4),"soc",b.readUInt32LE(o+8),"off",b.readUInt32LE(o+16),"size",b.readUInt32LE(o+20));}
           '
+          node tools/checkrsv.js out/arch/arm64/boot/dts/qcom/msm8916-wt88047-m1.dtb
           for f in out/arch/arm64/boot/dts/qcom/*wt88047*.dtb; do
             echo "== $f"; strings -a "$f" | grep -iE 'otm1285|nt35521|ramoops' | head -6
           done

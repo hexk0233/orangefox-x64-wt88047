@@ -3,7 +3,7 @@ name: build-4.4-fix
 # wt88047 / msm8916 4.4 内核（Blackbox-free 版）
 #  1) v0 boot header 的 dt_size 在 offset 40
 #  2) pstore 用设备真实地址 0x8c400000/1MiB，并把 android,* 属性改成 4.4 ramoops 绑定
-#  3) 面板用 otm1285a（从 RebornKernel 3.10 树搬 dtsi）
+#  3) 板级 dts 用仓库 dts/msm8916-wt88047-44.dts（QRD-SKUI + otm1285a 面板 + ramoops + usb_otg + focaltech）
 #  4) 产物走 Release 资产，国内可经 ghproxy 镜像下载（artifact 下载在 CN 很慢）
 on:
   workflow_dispatch:
@@ -34,64 +34,15 @@ jobs:
       - name: clone upstream 4.4 tree
         run: git clone --depth=1 -b msm8916-4.4 https://github.com/Megh-Rana/kernel_oppo_msm8916-4.4 kernel
 
-      - name: apply local dts
+      - name: apply local dts (proper wt88047 board)
         run: |
           set -e
           Q=kernel/arch/arm/boot/dts/qcom
-          if ls arch/arm/boot/dts/qcom/*.dts* >/dev/null 2>&1; then cp arch/arm/boot/dts/qcom/*.dts* $Q/; fi
-          if [ -f $Q/msm8916-wt88047-m1.dts ]; then
-            sed -i "/^ifeq (\$(CONFIG_ARM64),y)/i dtb-\$(CONFIG_ARCH_MSM8916) += msm8916-wt88047-m1.dtb" $Q/Makefile
-          fi
-          ls $Q | grep wt88047 || true
-
-      - name: port otm1285a panel dtsi (3.10 wt88047 tree)
-        run: |
-          set -e
-          git clone --depth=1 -q -b RebornKernel-O-64 https://github.com/Redmi2BR/android_kernel_wingtech_msm8916_64 kr
-          QC=kr/arch/arm/boot/dts/qcom/wt88047
-          Q=kernel/arch/arm/boot/dts/qcom
-          cp $QC/dsi-panel-otm1285a-otp-720p-video.dtsi $Q/ 2>/dev/null || echo no-otp-panel
-          cp $QC/dsi-panel-otm1285a-720p-video.dtsi $Q/ 2>/dev/null || echo no-otm-panel
-          if [ "${{ inputs.panel }}" = "otm1285a" ]; then
-            D=$Q/msm8916-wt88047-m1.dts
-            sed -i "s#dsi-panel-wt-nt35521s.dtsi#dsi-panel-otm1285a-otp-720p-video.dtsi#" $D
-            sed -i "s/dsi_nt35521s_720p_video/dsi_otm1285a_otp_720p_video/g" $D
-            grep -nE "otm1285|pref-prim-pan" $D || true
-          fi
-
-      - name: rewrite ramoops (qcom android,ramoops-* binding used by this 4.4 tree)
-        run: |
-          python3 - <<PY
-          import re, pathlib
-          p = pathlib.Path("kernel/arch/arm/boot/dts/qcom/msm8916-wt88047-m1.dts")
-          s = p.read_text()
-          s = re.sub(r"^/memreserve/.*\n", "", s, flags=re.M)
-          node = """\tramoops: ramoops@8c400000 {
-          \t\tcompatible = "ramoops";
-          \t\tstatus = "okay";
-          \t\tandroid,ramoops-buffer-start = <0x8c400000>;
-          \t\tandroid,ramoops-buffer-size  = <0x00100000>;
-          \t\tandroid,ramoops-console-size = <0x00080000>;
-          \t\tandroid,ramoops-pmsg-size    = <0x00040000>;
-          \t\tandroid,ramoops-record-size  = <0x0>;
-          \t\tandroid,ramoops-ftrace-size  = <0x0>;
-          \t};
-          """
-          s, n = re.subn(r"\tramoops: ramoops@[0-9a-f]+ \{.*?\n\t\};\n\n?", node, s, flags=re.S)
-          if n == 0:
-              s = s.replace("&soc {", "&soc {\n" + node, 1)
-          # 放在 /dts-v1/ 之后声明保留区（FDT 预留表，memblock 会扣掉）
-          lines = s.splitlines(True)
-          out = []
-          for ln in lines:
-              out.append(ln)
-              if ln.lstrip().startswith("/dts-v1/"):
-                  out.append("/memreserve/ 0x8c400000 0x00100000;\n")
-          s = "".join(out)
-          p.write_text(s)
-          print("ramoops rewritten:", n)
-          PY
-          grep -n -A10 "ramoops@" kernel/arch/arm/boot/dts/qcom/msm8916-wt88047-m1.dts | head -14
+          cp arch/arm/boot/dts/qcom/*.dts* $Q/ 2>/dev/null || true
+          cp dts/*.dts* $Q/ 2>/dev/null || true
+          sed -i "/^ifeq (\$(CONFIG_ARM64),y)/i dtb-\$(CONFIG_ARCH_MSM8916) += msm8916-wt88047-44.dtb" $Q/Makefile
+          grep -n "wt88047" $Q/Makefile
+          ls $Q | grep -E "wt88047|otm1285" || true
 
       - name: deps
         run: |

@@ -1,5 +1,5 @@
 /dts-v1/;
-/memreserve/ 0x000000008c400000 0x0000000000100000;
+/memreserve/ 0x00000000ffe00000 0x0000000000200000;
 
 /* wt88047 (Redmi 2) board on 4.4 CAF base, M1: board-id + display panel */
 #include "msm8916-mtp.dtsi"
@@ -23,15 +23,15 @@
 };
 
 &soc {
-	ramoops: ramoops@8c400000 {
+	ramoops: ramoops@ffe00000 {
 		compatible = "ramoops";
 		status = "okay";
-		reg = <0x8c400000 0x00100000>;
-		android,ramoops-buffer-start = <0x8c400000>;
-		android,ramoops-buffer-size = <0x100000>;
-		android,ramoops-console-size = <0x40000>;
+		reg = <0xffe00000 0x00200000>;
+		android,ramoops-buffer-start = <0xffe00000>;
+		android,ramoops-buffer-size = <0x200000>;
+		android,ramoops-console-size = <0x1c0000>;
 		android,ramoops-pmsg-size = <0x40000>;
-		android,ramoops-record-size = <0x20000>;
+		android,ramoops-record-size = <0x0>;
 		android,ramoops-dump-oops = <0x1>;
 	};
 };

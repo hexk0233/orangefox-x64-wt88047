@@ -1,0 +1,128 @@
+name: KSU v2 ladder (L0 plain -> L5 full)
+
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: 'L0=plain kernel | L1=+KSU files only | L2=+exec hook | L3=+read hook | L4=+input hook | L5=+fsnotify fix'
+        required: true
+        default: 'L0'
+      trace:
+        description: 'dsh310 markers? 0=clean (default)'
+        required: false
+        default: '0'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout ci
+        uses: actions/checkout@v4
+
+      - name: Env
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc git make python3 bzip2 python2 python2.7
+          sudo ln -sf /usr/bin/python2.7 /usr/local/bin/python
+
+      - name: Clone toolchain and kernel (clean)
+        run: |
+          set -eux
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 "$HOME/tc"
+          git clone --depth=1 -b RebornKernel-O-64 https://github.com/Redmi2BR/android_kernel_wingtech_msm8916_64 "$HOME/rsync"
+          cp -a "$HOME/rsync" "$HOME/kernel"
+          cd "$HOME/kernel"
+          git log -1 --oneline | tee -a "$HOME/result.log" || true
+          echo "stage=${{ inputs.stage }} trace=${{ inputs.trace }}" > "$HOME/result.log"
+
+      - name: Configure
+        run: |
+          set -eux
+          cd "$HOME/kernel"
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          mkdir -p "$HOME/kout"
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" reborn_wt88047_64_defconfig > /dev/null 2>&1
+
+      - name: L1 add KSU v2.0.0 files (no call sites yet)
+        if: inputs.stage != 'L0'
+        run: |
+          set -eux
+          cd "$HOME/kernel"
+          git clone --depth=1 -b v2.0.0 https://github.com/tiann/KernelSU "$HOME/ksu"
+          rm -rf drivers/kernelsu
+          cp -a "$HOME/ksu/kernel" drivers/kernelsu
+          sed -i 's/^obj-$(CONFIG_KSU)/obj-y/' drivers/kernelsu/Makefile
+          sed -i 's/20000 + $(KSU_GIT_VERSION)/22001 + 0/' drivers/kernelsu/Makefile
+          grep -q 'kernelsu' drivers/Makefile || echo 'obj-y += kernelsu/' >> drivers/Makefile
+          echo "L1: ksu files copied" >> "$HOME/result.log"
+
+      - name: L1+ compat layer (fix310.sh)
+        if: inputs.stage != 'L0'
+        run: |
+          set -uo pipefail
+          cd "$HOME/kernel"
+          sh "$GITHUB_WORKSPACE/ci/fix310.sh" drivers/kernelsu 2>&1 | tee -a "$HOME/result.log"
+
+      - name: L2 exec hook
+        if: inputs.stage == 'L2' || inputs.stage == 'L3' || inputs.stage == 'L4' || inputs.stage == 'L5'
+        run: |
+          set -uo pipefail
+          python3 "$GITHUB_WORKSPACE/ci/onehook310.py" "$HOME/kernel" exec 2>&1 | tee -a "$HOME/result.log"
+
+      - name: L3 read hook
+        if: inputs.stage == 'L3' || inputs.stage == 'L4' || inputs.stage == 'L5'
+        run: |
+          set -uo pipefail
+          python3 "$GITHUB_WORKSPACE/ci/onehook310.py" "$HOME/kernel" read 2>&1 | tee -a "$HOME/result.log"
+
+      - name: L4 input hook
+        if: inputs.stage == 'L4' || inputs.stage == 'L5'
+        run: |
+          set -uo pipefail
+          python3 "$GITHUB_WORKSPACE/ci/onehook310.py" "$HOME/kernel" input 2>&1 | tee -a "$HOME/result.log"
+
+      - name: L5 fsnotify 3.10 mark API
+        if: inputs.stage == 'L5'
+        run: |
+          set -uo pipefail
+          sh "$GITHUB_WORKSPACE/ci/fsn310.sh" "$HOME/kernel" 2>&1 | tee -a "$HOME/result.log"
+
+      - name: Step markers (optional)
+        if: inputs.trace == '1'
+        run: |
+          set -uo pipefail
+          python3 "$GITHUB_WORKSPACE/ci/trace310.py" "$HOME/kernel" 2>&1 | tee -a "$HOME/result.log"
+
+      - name: Patch audit
+        run: |
+          set -uo pipefail
+          cd "$HOME/kernel"
+          git status --porcelain | head -40 | tee -a "$HOME/result.log"
+          git diff > "$HOME/stage.diff" || true
+          wc -l "$HOME/stage.diff" | tee -a "$HOME/result.log"
+          grep -nE "ksu_handle_execveat_ksud|ksu_handle_vfs_read|ksu_handle_input_handle_event" fs/exec.c fs/read_write.c drivers/input/input.c 2>/dev/null | tee -a "$HOME/result.log" || true
+
+      - name: Build Image.gz
+        run: |
+          set -uo pipefail
+          cd "$HOME/kernel"
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          { make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" Image.gz > "$HOME/build.log" 2>&1; echo "EXIT=$?" >> "$HOME/result.log"; } || true
+          { grep -E "error:|fatal error:|undefined reference" "$HOME/build.log" | head -20 >> "$HOME/result.log" || true
+            tail -6 "$HOME/build.log" >> "$HOME/result.log" || true
+            ls -l "$HOME/kout/arch/arm64/boot/Image.gz" >> "$HOME/result.log" 2>/dev/null || echo NO_IMAGE >> "$HOME/result.log"; } || true
+          cat "$HOME/result.log"
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ksu2-${{ inputs.stage }}
+          path: |
+            /home/runner/result.log
+            /home/runner/build.log
+            /home/runner/stage.diff
+            /home/runner/kout/arch/arm64/boot/Image.gz
+            /home/runner/kout/System.map
+          if-no-files-found: warn

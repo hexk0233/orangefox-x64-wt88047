@@ -26,7 +26,7 @@
 	ramoops: ramoops@8c400000 {
 		compatible = "ramoops";
 		status = "okay";
-		reg = <0x0 0x8c400000 0x0 0x00100000>;
+		reg = <0x8c400000 0x00100000>;
 		android,ramoops-buffer-start = <0x8c400000>;
 		android,ramoops-buffer-size = <0x100000>;
 		android,ramoops-console-size = <0x40000>;

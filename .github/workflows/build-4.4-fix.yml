@@ -1,22 +1,22 @@
 name: build-4.4-fix
 
-# wt88047 / msm8916 4.4 内核：修掉 dt_size 写错位置 + 把日志通道打开
-# 关键点：
-#  1) v0 boot header 的 dt_size 在 offset 40（不是 1632），否则 LK 根本看不到 dt
-#  2) 4.4 默认没有 pstore，黑屏时拿不到任何日志 → 这里强制打开
-#  3) 面板要选设备真实的面板（本机 cmdline: mdss_dsi_otm1285a_otp_720p_video）
+# wt88047 / msm8916 4.4 内核（Blackbox-free 版）
+#  1) v0 boot header 的 dt_size 在 offset 40
+#  2) pstore 用设备真实地址 0x8c400000/1MiB，并把 android,* 属性改成 4.4 ramoops 绑定
+#  3) 面板用 otm1285a（从 RebornKernel 3.10 树搬 dtsi）
+#  4) 产物走 Release 资产，国内可经 ghproxy 镜像下载（artifact 下载在 CN 很慢）
 on:
   workflow_dispatch:
     inputs:
       config:
-        description: 'defconfig name in kernel/arch/arm64/configs'
         default: 'lineageos_a37f_defconfig'
       panel:
-        description: 'dsi panel node: otm1285a | nt35521s'
         default: 'otm1285a'
       base_boot:
-        description: 'repo 内的 boot 底包路径（ramdisk 来源）'
         default: 'fix44/boot_base.img'
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,6 +24,12 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+
+      - name: cache toolchain
+        uses: actions/cache@v4
+        with:
+          path: /opt/tc
+          key: tc-aarch64-4.9-v1
 
       - name: clone upstream 4.4 tree
         run: git clone --depth=1 -b msm8916-4.4 https://github.com/Megh-Rana/kernel_oppo_msm8916-4.4 kernel
@@ -36,9 +42,9 @@ jobs:
           if [ -f $Q/msm8916-wt88047-m1.dts ]; then
             sed -i "/^ifeq (\$(CONFIG_ARM64),y)/i dtb-\$(CONFIG_ARCH_MSM8916) += msm8916-wt88047-m1.dtb" $Q/Makefile
           fi
-          echo "--- wt88047 dts ---"; ls $Q | grep wt88047 || true
+          ls $Q | grep wt88047 || true
 
-      - name: port otm1285a panel dtsi (from 3.10 wt88047 tree)
+      - name: port otm1285a panel dtsi (3.10 wt88047 tree)
         run: |
           set -e
           git clone --depth=1 -q -b RebornKernel-O-64 https://github.com/Redmi2BR/android_kernel_wingtech_msm8916_64 kr
@@ -46,13 +52,43 @@ jobs:
           Q=kernel/arch/arm/boot/dts/qcom
           cp $QC/dsi-panel-otm1285a-otp-720p-video.dtsi $Q/ 2>/dev/null || echo no-otp-panel
           cp $QC/dsi-panel-otm1285a-720p-video.dtsi $Q/ 2>/dev/null || echo no-otm-panel
-          ls $Q | grep -i otm1285 || true
           if [ "${{ inputs.panel }}" = "otm1285a" ]; then
             D=$Q/msm8916-wt88047-m1.dts
             sed -i "s#dsi-panel-wt-nt35521s.dtsi#dsi-panel-otm1285a-otp-720p-video.dtsi#" $D
             sed -i "s/dsi_nt35521s_720p_video/dsi_otm1285a_otp_720p_video/g" $D
             grep -nE "otm1285|pref-prim-pan" $D || true
           fi
+
+      - name: rewrite ramoops for 4.4 + device address
+        run: |
+          python3 - <<'PY'
+          import re, pathlib
+          p = pathlib.Path("kernel/arch/arm/boot/dts/qcom/msm8916-wt88047-m1.dts")
+          s = p.read_text()
+          # 删掉我们自己的 memreserve（保留区改由 DT 声明，且地址换成设备真实值）
+          s = re.sub(r"^/memreserve/.*\n", "", s, flags=re.M)
+          new_node = """\tramoops: ramoops@8c400000 {
+          \t\tcompatible = "ramoops";
+          \t\tstatus = "okay";
+          \t\treg = <0x8c400000 0x00100000>;
+          \t\trecord-size = <0x0>;
+          \t\tconsole-size = <0x80000>;
+          \t\tpmsg-size = <0x40000>;
+          \t\tftrace-size = <0x0>;
+          \t};
+
+          """
+          # 替换整个 ramoops 节点（从标签行到匹配的 };）
+          s2, n = re.subn(r"\tramoops: ramoops@[0-9a-f]+ \{.*?\n\t\};\n\n?",
+                          new_node, s, flags=re.S)
+          if n == 0:
+              # 没有就插在 &soc { 后面
+              s2 = s.replace("&soc {", "&soc {\n" + new_node, 1)
+          p.write_text(s2)
+          print("ramoops node rewritten:", n, "replacement(s)")
+          PY
+          grep -n -A8 "ramoops@" kernel/arch/arm/boot/dts/qcom/msm8916-wt88047-m1.dts || true
+
       - name: deps
         run: |
           sudo apt-get update -qq
@@ -60,7 +96,9 @@ jobs:
 
       - name: toolchain gcc4.9
         run: |
-          git clone --depth=1 -q https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 /opt/tc
+          if [ ! -x /opt/tc/bin/aarch64-linux-android-gcc ]; then
+            git clone --depth=1 -q https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 /opt/tc
+          fi
           /opt/tc/bin/aarch64-linux-android-gcc --version | head -1
 
       - name: extra kernel configs (console + pstore + panic)
@@ -79,24 +117,21 @@ jobs:
           CONFIG_PSTORE_RAM=y
           CONFIG_PSTORE_CONSOLE=y
           CONFIG_PSTORE_PMSG=y
-          CONFIG_PSTORE_DUMP_OOPS=y
+          CONFIG_PSTORE_FTRACE=n
           CONFIG_PANIC_TIMEOUT=10
           CONFIG_SERIAL_MSM=y
           CONFIG_SERIAL_MSM_HSL=y
-          CONFIG_MSM_RTB=y
           CONFIG_KALLSYMS_ALL=y
           CONFIG_MAGIC_SYSRQ=y
           CONFIG_PRINTK_TIME=y
           EOF
-          tail -22 $CFG
 
       - name: build kernel
         run: |
           set -e
           export CROSS_COMPILE=/opt/tc/bin/aarch64-linux-android-
           make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out ${{ inputs.config }}
-          # 保险：显式打开 pstore（有些树 defconfig 顺序会覆盖上面追加项）
-          ./kernel/scripts/config --file out/.config -e PSTORE -e PSTORE_RAM -e PSTORE_CONSOLE -e PSTORE_PMSG -e FRAMEBUFFER_CONSOLE -e VT -e PRINTK_TIME
+          ./kernel/scripts/config --file out/.config -e PSTORE -e PSTORE_RAM -e PSTORE_CONSOLE -e PSTORE_PMSG -e FRAMEBUFFER_CONSOLE -e VT -e PRINTK_TIME -d PSTORE_FTRACE
           make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out olddefconfig
           grep -E '^CONFIG_(PSTORE|FRAMEBUFFER_CONSOLE|VT)=' out/.config || true
           make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out -j$(nproc) Image dtbs
@@ -111,26 +146,30 @@ jobs:
           ls -l dt.img
           node -e '
             const fs=require("fs");const b=fs.readFileSync("dt.img");
-            console.log("QCDT", b.slice(0,4).toString(), "ver", b.readUInt32LE(4), "entries", b.readUInt32LE(8));
+            console.log("QCDT",b.slice(0,4).toString(),"ver",b.readUInt32LE(4),"entries",b.readUInt32LE(8));
             const n=b.readUInt32LE(8);
-            for(let i=0;i<Math.min(n,4);i++){const o=12+i*24;console.log(i,"plat",b.readUInt32LE(o),"var",b.readUInt32LE(o+4),"off",b.readUInt32LE(o+16),"size",b.readUInt32LE(o+20));}
+            for(let i=0;i<Math.min(n,4);i++){const o=12+i*24;console.log(i,"plat",b.readUInt32LE(o),"var",b.readUInt32LE(o+4),"soc",b.readUInt32LE(o+8),"off",b.readUInt32LE(o+16),"size",b.readUInt32LE(o+20));}
           '
-          echo "--- panel check ---"
           for f in out/arch/arm64/boot/dts/qcom/*wt88047*.dtb; do
-            echo "$f"; strings -a "$f" | grep -iE 'dsi_(otm|nt35521|hx)' | head -5
+            echo "== $f"; strings -a "$f" | grep -iE 'otm1285|nt35521|ramoops' | head -6
           done
 
-      - name: repack boot (dt_size 写进 offset 40)
+      - name: repack boot (dt_size @40)
         run: |
           set -e
-          if [ -f "${{ inputs.base_boot }}" ]; then
-            node tools/bootimg.js repack "${{ inputs.base_boot }}" out/arch/arm64/boot/Image dt.img boot-4.4.img
-            node tools/bootimg.js unpack boot-4.4.img
-            ls -l boot-4.4.img
-          else
-            echo "缺少 ${{ inputs.base_boot }}（放一个原版 boot.img 进来当 ramdisk 底包）"
-            exit 1
-          fi
+          node tools/bootimg.js repack "${{ inputs.base_boot }}" out/arch/arm64/boot/Image dt.img boot-4.4.img
+          node tools/bootimg.js unpack boot-4.4.img
+          gzip -9 -k -f boot-4.4.img
+          ls -l boot-4.4.img boot-4.4.img.gz
+
+      - name: publish release (fast download via mirror)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="44-${{ github.run_number }}"
+          gh release create "$TAG" --repo "${{ github.repository }}" --title "4.4 build $TAG" --notes "kernel4.4 boot test" || true
+          gh release upload "$TAG" boot-4.4.img.gz dt.img out/arch/arm64/boot/Image out/arch/arm64/boot/dts/qcom/*wt88047*.dtb out/.config --repo "${{ github.repository }}" --clobber
+          echo "release: https://github.com/${{ github.repository }}/releases/tag/$TAG"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -139,5 +178,5 @@ jobs:
             boot-4.4.img
             dt.img
             out/arch/arm64/boot/Image
-            out/arch/arm64/boot/dts/qcom/*.dtb
+            out/arch/arm64/boot/dts/qcom/*wt88047*.dtb
             out/.config

@@ -345,6 +345,23 @@ fi
 sed -i -E "s/full_name_hash\(NULL, ([^,]+), ([^)]+)\)/full_name_hash(\1, \2)/g" "$D/throne_tracker.c" 2>/dev/null || true
 echo "fix310 hash: full_name_hash(NULL,..) remaining = $(grep -c "full_name_hash(NULL" "$D/throne_tracker.c" 2>/dev/null || echo 0)"
 
+# --- task_work flags: 3.10 predates TWA_RESUME --------------------------------
+if ! grep -q "TWA_RESUME" "$D/kernel_compat.h" 2>/dev/null; then
+  printf "\n#ifndef TWA_RESUME\n#define TWA_RESUME true\n#endif\n" >> "$D/kernel_compat.h"
+fi
+if [ ! -f "$D/compat_pre.h" ]; then
+  cat > "$D/compat_pre.h" <<"EOW"
+#ifndef KSU_COMPAT_PRE
+#define KSU_COMPAT_PRE
+#ifndef TWA_RESUME
+#define TWA_RESUME true
+#endif
+#endif
+EOW
+fi
+grep -q "compat_pre.h" "$D/Makefile" || printf "ccflags-y += -include \$(srctree)/drivers/kernelsu/compat_pre.h\n" >> "$D/Makefile"
+echo "fix310 task_work: TWA_RESUME shim installed"
+
 # --- 3.10 header scaffolding (idempotent) -------------------------------------
 KROOT="$(cd "$1/../.." && pwd)"
 [ -d "$KROOT/include/linux" ] || KROOT="$(cd "$1/.." && pwd)"

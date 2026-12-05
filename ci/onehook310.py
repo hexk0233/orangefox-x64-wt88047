@@ -55,6 +55,13 @@ elif what == 'read':
     s = s[:m.end()] + ins + s[m.end():]
     write(p, s)
     print('onehook: read injected into vfs_read')
+    # un-static: v2.0.0 defines ksu_handle_vfs_read static (kprobe-only); non-GKI needs it exported
+    kp = root + '/drivers/kernelsu/ksud.c'
+    t = read(kp)
+    if 'static int ksu_handle_vfs_read(' in t:
+        t = t.replace('static int ksu_handle_vfs_read(', 'int ksu_handle_vfs_read(', 1)
+        write(kp, t)
+        print('onehook: un-static ksu_handle_vfs_read')
 
 elif what == 'input':
     p = root + '/drivers/input/input.c'

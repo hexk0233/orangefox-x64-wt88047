@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DSH 构建台</title>
+<style>
+  :root{color-scheme:dark}
+  body{font:14px/1.55 system-ui,-apple-system,"Noto Sans CJK SC",sans-serif;margin:0;background:#0f0f10;color:#dcdcdc}
+  header{padding:10px 14px;background:#181819;border-bottom:1px solid #2a2a2c;position:sticky;top:0;z-index:5}
+  header b{color:#fff}.hint{color:#8a8a8a;font-size:12.5px}
+  main{padding:12px 14px 56px;max-width:920px;margin:0 auto}
+  label{display:block;margin:12px 0 4px;color:#7fe0a8;font-size:12.5px}
+  input,select,textarea,button{font:inherit;background:#171718;color:#dcdcdc;border:1px solid #343436;border-radius:8px;padding:9px 10px;box-sizing:border-box}
+  input,textarea{width:100%}
+  textarea{height:92px;font-family:ui-monospace,monospace;font-size:13px}
+  button{background:#27603c;border:0;color:#eafff0;font-weight:600;padding:9px 14px;margin:6px 6px 0 0;cursor:pointer}
+  button.ghost{background:#262628;color:#dcdcdc;font-weight:500}
+  button.stage{background:#22303d;padding:6px 10px;font-weight:500}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  pre{background:#08080a;border:1px solid #212123;border-radius:8px;padding:10px;overflow:auto;max-height:40vh;font-size:12.5px;white-space:pre-wrap}
+  .ok{color:#5f5}.bad{color:#f77}.warn{color:#fb3}a{color:#6cf}
+  .card{background:#141415;border:1px solid #242426;border-radius:10px;padding:10px 12px;margin-top:12px}
+  .kv{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px dashed #232325}
+  .kv:last-child{border-bottom:0}
+</style>
+<header><b>DSH 构建台</b> <span class="hint">token 只存本机浏览器</span></header>
+<main>
+  <label>GitHub token（细粒度需 Contents + Actions + Workflows 读写）</label>
+  <input id="tok" type="password" placeholder="github_pat_..." autocomplete="off">
+  <div class="row"><button class="ghost" onclick="saveTok()">保存到本机</button><span id="tokState" class="hint"></span></div>
+
+  <label>仓库</label>
+  <input id="repo" value="hexk0233/orangefox-x64-wt88047">
+
+  <div class="row">
+    <button class="ghost" onclick="loadWorkflows()">workflows</button>
+    <button class="ghost" onclick="loadRuns()">最近 runs</button>
+  </div>
+
+  <label>workflow 文件</label>
+  <input id="wf" value="ksu2-ladder.yml" list="wfList">
+  <datalist id="wfList"></datalist>
+
+  <label>ref</label>
+  <input id="ref" value="main">
+
+  <label>inputs（JSON）</label>
+  <textarea id="inp">{"stage":"L0","trace":"0"}</textarea>
+  <div class="row">
+    <button class="stage" onclick="preset('L0')">L0</button>
+    <button class="stage" onclick="preset('L1')">L1</button>
+    <button class="stage" onclick="preset('L2')">L2</button>
+    <button class="stage" onclick="preset('L3')">L3</button>
+    <button class="stage" onclick="preset('L4')">L4</button>
+    <button class="stage" onclick="preset('L5')">L5</button>
+  </div>
+
+  <div class="row">
+    <button onclick="dispatchRun()">派发构建</button>
+    <button class="ghost" onclick="latestRun()">看最新 run</button>
+    <button class="ghost" onclick="refresh()">刷新</button>
+  </div>
+  <div id="status" class="card" style="display:none"></div>
+  <pre id="out">准备就绪。</pre>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+function say(x){ $("out").textContent = typeof x === "string" ? x : JSON.stringify(x, null, 2); }
+function saveTok(){ const t=$("tok").value.trim(); try{ localStorage.setItem("ghtok",t);}catch(e){} $("tokState").innerHTML=t?'<span class="ok">已保存</span>':""; }
+try{ const t=localStorage.getItem("ghtok"); if(t){ $("tok").value=t; $("tokState").innerHTML='<span class="ok">已保存</span>'; } }catch(e){}
+async function api(path,opts){
+  opts=opts||{};
+  const h=Object.assign({"Accept":"application/vnd.github+json"},opts.headers||{});
+  const t=$("tok").value.trim(); if(t) h.Authorization="token "+t;
+  if(opts.body) h["Content-Type"]="application/json";
+  const r=await fetch("https://api.github.com"+path,{method:opts.method||"GET",headers:h,body:opts.body});
+  const txt=await r.text(); let j=null; try{ j=txt?JSON.parse(txt):null; }catch(e){}
+  return {status:r.status,json:j,text:txt};
+}
+function preset(s){ $("wf").value="ksu2-ladder.yml"; $("inp").value=JSON.stringify({stage:s,trace:s==="L5"?"1":"0"}); }
+async function loadWorkflows(){
+  const r=await api("/repos/"+$("repo").value+"/actions/workflows");
+  if(!r.json||!r.json.workflows) return say(r);
+  $("wfList").innerHTML=r.json.workflows.map(w=>'<option value="'+w.path.split("/").pop()+'">').join("");
+  say(r.json.workflows.map(w=>w.path.split("/").pop()+"  ["+w.state+"]  "+w.name).join("\n"));
+}
+async function loadRuns(){
+  const r=await api("/repos/"+$("repo").value+"/actions/runs?per_page=15");
+  if(!r.json||!r.json.workflow_runs) return say(r);
+  say(r.json.workflow_runs.map(x=>x.id+"  "+x.status+"/"+(x.conclusion||"-")+"  "+(x.path||"").split("/").pop()+"  "+x.created_at.slice(5,16)).join("\n"));
+}
+async function dispatchRun(){
+  let inputs; try{ inputs=JSON.parse($("inp").value||"{}"); }
+  catch(e){ $("status").style.display="block"; $("status").innerHTML='<span class="bad">inputs 不是合法 JSON</span>'; return; }
+  const r=await api("/repos/"+$("repo").value+"/actions/workflows/"+$("wf").value.trim()+"/dispatches",{method:"POST",body:JSON.stringify({ref:$("ref").value.trim(),inputs})});
+  $("status").style.display="block";
+  if(r.status===204){ $("status").innerHTML='<span class="ok">已派发</span><div class="hint">几秒后自动拉最新 run。</div>'; setTimeout(latestRun,4000); }
+  else { $("status").innerHTML='<span class="bad">派发失败 HTTP '+r.status+'</span>'; say(r.text||r); }
+}
+async function latestRun(){
+  const r=await api("/repos/"+$("repo").value+"/actions/runs?per_page=6");
+  if(!r.json||!r.json.workflow_runs||!r.json.workflow_runs.length) return say(r);
+  const wf=$("wf").value.trim();
+  const cand=r.json.workflow_runs.filter(x=>(x.path||"").endsWith("/"+wf));
+  const run=cand[0]||r.json.workflow_runs[0];
+  const badge=run.status==="completed"?(run.conclusion==="success"?'<span class="ok">success</span>':'<span class="bad">'+run.conclusion+'</span>'):'<span class="warn">'+run.status+'</span>';
+  const jobs=await api("/repos/"+$("repo").value+"/actions/runs/"+run.id+"/jobs");
+  const jobLines=((jobs.json&&jobs.json.jobs)||[]).map(j=>j.name+" : "+j.status+"/"+(j.conclusion||"-")+" ("+(j.steps||[]).length+" steps)").join("<br>");
+  const art=await api("/repos/"+$("repo").value+"/actions/runs/"+run.id+"/artifacts");
+  const artLines=((art.json&&art.json.artifacts)||[]).map(a=>a.name+"  "+(a.size_in_bytes/1048576).toFixed(1)+" MB  <a href=\""+a.archive_download_url+"\" target=_blank>下载</a>").join("<br>");
+  $("status").style.display="block";
+  $("status").innerHTML=
+    '<div class="kv"><span>run</span><span>'+run.id+' '+badge+'</span></div>'+
+    '<div class="kv"><span>名称</span><span>'+(run.name||"")+'</span></div>'+
+    '<div class="kv"><span>分支/时间</span><span>'+run.head_branch+' · '+run.created_at.slice(5,16)+'</span></div>'+
+    '<div class="kv"><span>页面</span><span><a href="'+run.html_url+'" target=_blank>打开</a></span></div>'+
+    '<div class="card">'+(jobLines||'<span class="hint">还没有 job</span>')+'</div>'+
+    '<div class="card">'+(artLines||'<span class="hint">暂无 artifact</span>')+'</div>';
+}
+function refresh(){ latestRun(); }
+setInterval(()=>{ if($("status").style.display==="block") latestRun(); }, 20000);
+</script>
+</html>

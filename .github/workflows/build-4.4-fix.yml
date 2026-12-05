@@ -1,0 +1,128 @@
+name: build-4.4-fix
+
+# wt88047 / msm8916 4.4 内核：修掉 dt_size 写错位置 + 把日志通道打开
+# 关键点：
+#  1) v0 boot header 的 dt_size 在 offset 40（不是 1632），否则 LK 根本看不到 dt
+#  2) 4.4 默认没有 pstore，黑屏时拿不到任何日志 → 这里强制打开
+#  3) 面板要选设备真实的面板（本机 cmdline: mdss_dsi_otm1285a_otp_720p_video）
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: 'defconfig name in kernel/arch/arm64/configs'
+        default: 'lineageos_a37f_defconfig'
+      panel:
+        description: 'dsi panel node: otm1285a | nt35521s'
+        default: 'otm1285a'
+      base_boot:
+        description: 'repo 内的 boot 底包路径（ramdisk 来源）'
+        default: 'fix44/boot_base.img'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: clone upstream 4.4 tree
+        run: git clone --depth=1 -b msm8916-4.4 https://github.com/Megh-Rana/kernel_oppo_msm8916-4.4 kernel
+
+      - name: apply local dts
+        run: |
+          set -e
+          Q=kernel/arch/arm/boot/dts/qcom
+          if ls arch/arm/boot/dts/qcom/*.dts* >/dev/null 2>&1; then cp arch/arm/boot/dts/qcom/*.dts* $Q/; fi
+          if [ -f $Q/msm8916-wt88047-m1.dts ]; then
+            sed -i "/^ifeq (\$(CONFIG_ARM64),y)/i dtb-\$(CONFIG_ARCH_MSM8916) += msm8916-wt88047-m1.dtb" $Q/Makefile
+          fi
+          echo "--- wt88047 dts ---"; ls $Q | grep wt88047 || true
+
+      - name: deps
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential bc bison flex libssl-dev libfdt-dev device-tree-compiler cpio
+
+      - name: toolchain gcc4.9
+        run: |
+          git clone --depth=1 -q https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 /opt/tc
+          /opt/tc/bin/aarch64-linux-android-gcc --version | head -1
+
+      - name: extra kernel configs (console + pstore + panic)
+        run: |
+          set -e
+          CFG=kernel/arch/arm64/configs/${{ inputs.config }}
+          cat >> $CFG <<'EOF'
+          CONFIG_VT=y
+          CONFIG_VT_CONSOLE=y
+          CONFIG_FRAMEBUFFER_CONSOLE=y
+          CONFIG_DUMMY_CONSOLE=y
+          CONFIG_FONT_8x16=y
+          CONFIG_LOGO=y
+          CONFIG_RD_GZIP=y
+          CONFIG_PSTORE=y
+          CONFIG_PSTORE_RAM=y
+          CONFIG_PSTORE_CONSOLE=y
+          CONFIG_PSTORE_PMSG=y
+          CONFIG_PSTORE_DUMP_OOPS=y
+          CONFIG_PANIC_TIMEOUT=10
+          CONFIG_SERIAL_MSM=y
+          CONFIG_SERIAL_MSM_HSL=y
+          CONFIG_MSM_RTB=y
+          CONFIG_KALLSYMS_ALL=y
+          CONFIG_MAGIC_SYSRQ=y
+          CONFIG_PRINTK_TIME=y
+          EOF
+          tail -22 $CFG
+
+      - name: build kernel
+        run: |
+          set -e
+          export CROSS_COMPILE=/opt/tc/bin/aarch64-linux-android-
+          make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out ${{ inputs.config }}
+          # 保险：显式打开 pstore（有些树 defconfig 顺序会覆盖上面追加项）
+          ./kernel/scripts/config --file out/.config -e PSTORE -e PSTORE_RAM -e PSTORE_CONSOLE -e PSTORE_PMSG -e FRAMEBUFFER_CONSOLE -e VT -e PRINTK_TIME
+          make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out olddefconfig
+          grep -E '^CONFIG_(PSTORE|FRAMEBUFFER_CONSOLE|VT)=' out/.config || true
+          make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out -j$(nproc) Image dtbs
+          ls -l out/arch/arm64/boot/Image
+
+      - name: dtbtool (QCDT v2)
+        run: |
+          set -e
+          curl -sL -o /tmp/dtbtool.c https://raw.githubusercontent.com/LineageOS/android_system_tools_dtbtool/lineage-18.1/dtbtool.c
+          gcc -O2 -o /tmp/dtbtool /tmp/dtbtool.c -lfdt
+          /tmp/dtbtool -2 -o dt.img out/arch/arm64/boot/dts/qcom/
+          ls -l dt.img
+          node -e '
+            const fs=require("fs");const b=fs.readFileSync("dt.img");
+            console.log("QCDT", b.slice(0,4).toString(), "ver", b.readUInt32LE(4), "entries", b.readUInt32LE(8));
+            const n=b.readUInt32LE(8);
+            for(let i=0;i<Math.min(n,4);i++){const o=12+i*24;console.log(i,"plat",b.readUInt32LE(o),"var",b.readUInt32LE(o+4),"off",b.readUInt32LE(o+16),"size",b.readUInt32LE(o+20));}
+          '
+          echo "--- panel check ---"
+          for f in out/arch/arm64/boot/dts/qcom/*wt88047*.dtb; do
+            echo "$f"; strings -a "$f" | grep -iE 'dsi_(otm|nt35521|hx)' | head -5
+          done
+
+      - name: repack boot (dt_size 写进 offset 40)
+        run: |
+          set -e
+          if [ -f "${{ inputs.base_boot }}" ]; then
+            node tools/bootimg.js repack "${{ inputs.base_boot }}" out/arch/arm64/boot/Image dt.img boot-4.4.img
+            node tools/bootimg.js unpack boot-4.4.img
+            ls -l boot-4.4.img
+          else
+            echo "缺少 ${{ inputs.base_boot }}（放一个原版 boot.img 进来当 ramdisk 底包）"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: out-44-${{ github.run_number }}
+          path: |
+            boot-4.4.img
+            dt.img
+            out/arch/arm64/boot/Image
+            out/arch/arm64/boot/dts/qcom/*.dtb
+            out/.config

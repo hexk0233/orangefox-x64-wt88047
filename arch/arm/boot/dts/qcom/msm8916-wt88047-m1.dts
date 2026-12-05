@@ -1,0 +1,21 @@
+/dts-v1/;
+
+/* wt88047 (Redmi 2) board on 4.4 CAF base, M1: board-id + display panel */
+#include "msm8916-mtp.dtsi"
+#include "dsi-panel-wt-nt35521s.dtsi"
+
+/ {
+	model = "Qualcomm Technologies, Inc. MSM 8916 QRD SKUI wt88047";
+	compatible = "qcom,msm8916-qrd-wt88047", "qcom,msm8916-mtp", "qcom,msm8916";
+	qcom,board-id = <0x1000b 7>, <0x1010b 7>, <0x3010b 7>,
+			<0x1000b 12>, <0x1010b 12>, <0x3010b 12>;
+};
+
+&mdss_mdp {
+	qcom,mdss-pref-prim-intf = "dsi";
+};
+
+&mdss_dsi0 {
+	qcom,dsi-pref-prim-pan = <&dsi_nt35521s_720p_video>;
+	qcom,platform-reset-gpio = <&msm_gpio 25 0>;
+};

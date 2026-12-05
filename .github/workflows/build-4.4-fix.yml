@@ -94,7 +94,7 @@ jobs:
 
       - name: dtbtool (QCDT v2)
         run: |
-          set -e
+          set -ex
           curl -sL -o /tmp/dtbtool.c https://raw.githubusercontent.com/LineageOS/android_system_tools_dtbtool/lineage-18.1/dtbtool.c
           gcc -O2 -o /tmp/dtbtool /tmp/dtbtool.c -lfdt
           /tmp/dtbtool -2 -o dt.img out/arch/arm64/boot/dts/qcom/
@@ -105,7 +105,8 @@ jobs:
             const n=b.readUInt32LE(8);
             for(let i=0;i<Math.min(n,4);i++){const o=12+i*24;console.log(i,"plat",b.readUInt32LE(o),"var",b.readUInt32LE(o+4),"soc",b.readUInt32LE(o+8),"off",b.readUInt32LE(o+16),"size",b.readUInt32LE(o+20));}
           '
-          node tools/checkrsv.js out/arch/arm64/boot/dts/qcom/msm8916-wt88047-m1.dtb
+          ls -l out/arch/arm64/boot/dts/qcom/*wt88047*.dtb
+          node tools/checkrsv.js out/arch/arm64/boot/dts/qcom/msm8916-wt88047-44.dtb
           for f in out/arch/arm64/boot/dts/qcom/*wt88047*.dtb; do
             echo "== $f"; strings -a "$f" | grep -iE 'otm1285|nt35521|ramoops' | head -6
           done

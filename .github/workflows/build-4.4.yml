@@ -17,6 +17,13 @@ jobs:
         uses: actions/checkout@v4
       - name: clone upstream 4.4 tree
         run: git clone --depth=1 -b msm8916-4.4 https://github.com/Megh-Rana/kernel_oppo_msm8916-4.4 kernel
+      - name: apply local dts
+        run: |
+          set -e
+          Q=kernel/arch/arm/boot/dts/qcom
+          if ls arch/arm/boot/dts/qcom/*.dts* >/dev/null 2>&1; then cp arch/arm/boot/dts/qcom/*.dts* $Q/; fi
+          if [ -f arch/arm/boot/dts/qcom/msm8916-wt88047-m1.dts ]; then echo 'dtb-$(CONFIG_ARCH_MSM8916) += msm8916-wt88047-m1.dtb' >> $Q/Makefile; fi
+          ls $Q | grep wt88047 || true
       - name: deps
         run: |
           sudo apt-get update -qq
@@ -32,7 +39,7 @@ jobs:
           make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out ${{ inputs.config }}
           make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out -j$(nproc) Image dtbs
           ls -la out/arch/arm64/boot/Image
-          ls out/arch/arm64/boot/dts/qcom | head
+          ls out/arch/arm64/boot/dts/qcom | head -20
       - name: dtbtool
         run: |
           curl -sL -o /tmp/dtbtool.c https://raw.githubusercontent.com/LineageOS/android_system_tools_dtbtool/lineage-18.1/dtbtool.c

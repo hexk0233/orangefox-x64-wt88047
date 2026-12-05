@@ -3,16 +3,20 @@ on:
   workflow_dispatch:
     inputs:
       config:
-        description: 'defconfig name (in arch/arm64/configs)'
+        description: 'defconfig name in kernel/arch/arm64/configs'
         default: 'lineageos_a37f_defconfig'
       dtbtool_v2:
-        description: 'build dt.img as QCDT v2 (wt88047)'
+        description: 'dtbtool -2 (QCDT v2, wt88047)'
         default: 'true'
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
+      - name: checkout tooling
+        uses: actions/checkout@v4
+      - name: clone upstream 4.4 tree
+        run: git clone --depth=1 -b msm8916-4.4 https://github.com/Megh-Rana/kernel_oppo_msm8916-4.4 kernel
       - name: deps
         run: |
           sudo apt-get update -qq
@@ -21,24 +25,23 @@ jobs:
         run: |
           git clone --depth=1 -q https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 /opt/tc
           /opt/tc/bin/aarch64-linux-android-gcc --version | head -1
-      - name: configure+build
+      - name: build kernel
         run: |
-          export ARCH=arm64 O=out CROSS_COMPILE=/opt/tc/bin/aarch64-linux-android-
-          make ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=out ${{ inputs.config }}
-          make ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=out -j$(nproc) Image dtbs
+          set -e
+          export CROSS_COMPILE=/opt/tc/bin/aarch64-linux-android-
+          make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out ${{ inputs.config }}
+          make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out -j$(nproc) Image dtbs
           ls -la out/arch/arm64/boot/Image
-          ls out/arch/arm64/boot/dts/qcom/ | grep -E '\.dtb$' | head
+          ls out/arch/arm64/boot/dts/qcom | head
       - name: dtbtool
         run: |
           curl -sL -o /tmp/dtbtool.c https://raw.githubusercontent.com/LineageOS/android_system_tools_dtbtool/lineage-18.1/dtbtool.c
           gcc -O2 -o /tmp/dtbtool /tmp/dtbtool.c -lfdt
           if [ "${{ inputs.dtbtool_v2 }}" = "true" ]; then /tmp/dtbtool -2 -o dt.img out/arch/arm64/boot/dts/qcom/; else /tmp/dtbtool -o dt.img out/arch/arm64/boot/dts/qcom/; fi
           ls -la dt.img
-      - name: pack boot (optional, needs boot_base.img in repo root)
+      - name: pack boot if base present
         run: |
-          if [ -f boot_base.img ]; then
-            node tools/bootimg.js repack boot_base.img out/arch/arm64/boot/Image dt.img boot.img
-          else echo "no boot_base.img, skip"; fi
+          if [ -f boot_base.img ]; then node tools/bootimg.js repack boot_base.img out/arch/arm64/boot/Image dt.img boot.img; else echo "no boot_base.img"; fi
       - uses: actions/upload-artifact@v4
         with:
           name: out-${{ github.run_number }}
@@ -46,3 +49,4 @@ jobs:
             out/arch/arm64/boot/Image
             dt.img
             boot.img
+            out/arch/arm64/boot/dts/qcom/*.dtb

@@ -38,6 +38,21 @@ jobs:
           fi
           echo "--- wt88047 dts ---"; ls $Q | grep wt88047 || true
 
+      - name: port otm1285a panel dtsi (from 3.10 wt88047 tree)
+        run: |
+          set -e
+          git clone --depth=1 -q -b RebornKernel-O-64 https://github.com/Redmi2BR/android_kernel_wingtech_msm8916_64 kr
+          QC=kr/arch/arm/boot/dts/qcom/wt88047
+          Q=kernel/arch/arm/boot/dts/qcom
+          cp $QC/dsi-panel-otm1285a-otp-720p-video.dtsi $Q/ 2>/dev/null || echo no-otp-panel
+          cp $QC/dsi-panel-otm1285a-720p-video.dtsi $Q/ 2>/dev/null || echo no-otm-panel
+          ls $Q | grep -i otm1285 || true
+          if [ "${{ inputs.panel }}" = "otm1285a" ]; then
+            D=$Q/msm8916-wt88047-m1.dts
+            sed -i "s#dsi-panel-wt-nt35521s.dtsi#dsi-panel-otm1285a-otp-720p-video.dtsi#" $D
+            sed -i "s/dsi_nt35521s_720p_video/dsi_otm1285a_otp_720p_video/g" $D
+            grep -nE "otm1285|pref-prim-pan" $D || true
+          fi
       - name: deps
         run: |
           sudo apt-get update -qq

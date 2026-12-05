@@ -298,3 +298,16 @@ sed -i 's/int err = path_umount(path, flags);/int err = ksu310_path_umount(path,
 sed -i 's/= selinux_inode(inode);/= ksu310_selinux_inode(inode);/' "$D/sucompat.c"
 sed -i 's/return strncpy_from_user_nofault(dst, unsafe_addr, count);/return ksu310_strncpy_from_user_nofault(dst, unsafe_addr, count);/' "$D/kernel_compat.c"
 echo "ksu310 compat wired"
+
+# --- 3.10 header scaffolding (idempotent) -------------------------------------
+KROOT="$(cd "$1/../.." && pwd)"
+[ -d "$KROOT/include/linux" ] || KROOT="$(cd "$1/.." && pwd)"
+INC="$KROOT/include/linux"
+mkdir -p "$INC/sched"
+[ -f "$INC/compiler_types.h" ] || printf '#ifndef _LINUX_COMPILER_TYPES_H\n#define _LINUX_COMPILER_TYPES_H\n#include <linux/compiler.h>\n#include <linux/compiler-gcc.h>\n#endif\n' > "$INC/compiler_types.h"
+for h in task_stack signal task mm sched; do
+  [ -f "$INC/sched/$h.h" ] || printf '#include <linux/sched.h>\n' > "$INC/sched/$h.h"
+done
+[ -f "$INC/uaccess.h" ] || printf '#include <asm/uaccess.h>\n' > "$INC/uaccess.h"
+[ -f "$INC/input-event-codes.h" ] || printf '#include <uapi/linux/input.h>\n' > "$INC/input-event-codes.h"
+echo "fix310 headers: $(ls "$INC/compiler_types.h" 2>/dev/null)"

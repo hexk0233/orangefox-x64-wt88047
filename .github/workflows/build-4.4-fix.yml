@@ -91,6 +91,9 @@ jobs:
           make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out olddefconfig
           grep -E '^CONFIG_(PSTORE|FRAMEBUFFER_CONSOLE|VT)=' out/.config || true
           make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out -j$(nproc) Image dtbs 2>&1 | tee build.log || (echo "---- build tail ----"; tail -60 build.log; exit 1)
+          if [ ! -f out/arch/arm64/boot/Image.gz ]; then make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out Image.gz 2>/dev/null || true; fi
+          if [ ! -f out/arch/arm64/boot/Image.gz ]; then gzip -9 -c out/arch/arm64/boot/Image > out/arch/arm64/boot/Image.gz; fi
+          ls -l out/arch/arm64/boot/Image out/arch/arm64/boot/Image.gz
           ls -l out/arch/arm64/boot/Image
 
       - name: dtbtool (QCDT v2)

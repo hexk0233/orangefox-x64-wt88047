@@ -62,6 +62,12 @@ elif what == 'read':
         t = t.replace('static int ksu_handle_vfs_read(', 'int ksu_handle_vfs_read(', 1)
         write(kp, t)
         print('onehook: un-static ksu_handle_vfs_read')
+    # d_is_reg() is 4.x; 3.10 only has S_ISREG(inode->i_mode)
+    if 'd_is_reg(' in t:
+        t = t.replace('d_is_reg(file->f_path.dentry)',
+                      'S_ISREG(file->f_path.dentry->d_inode->i_mode)')
+        write(kp, t)
+        print('onehook: d_is_reg -> S_ISREG')
 
 elif what == 'input':
     p = root + '/drivers/input/input.c'

@@ -1,0 +1,97 @@
+name: KSU v2.0.0 clean 3.10 (traced)
+
+on:
+  workflow_dispatch:
+    inputs:
+      trace:
+        description: 'insert dsh310: step markers? 1=yes 0=no'
+        required: true
+        default: '1'
+
+jobs:
+  kernel:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout ci
+        uses: actions/checkout@v4
+
+      - name: Env
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc git make python3 bzip2 python2 python2.7
+          sudo ln -sf /usr/bin/python2.7 /usr/local/bin/python
+
+      - name: Clone toolchain, kernel tree, KernelSU v2.0.0
+        run: |
+          set -eux
+          git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 "$HOME/tc"
+          git clone --depth=1 -b RebornKernel-O-64 https://github.com/Redmi2BR/android_kernel_wingtech_msm8916_64 "$HOME/kernel"
+          git clone --depth=1 -b v2.0.0 https://github.com/tiann/KernelSU "$HOME/ksu"
+
+      - name: Prepare tree (defconfig + copy KSU + obj-y + version)
+        run: |
+          set -eux
+          cd "$HOME/kernel"
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          mkdir -p "$HOME/kout"
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" reborn_wt88047_64_defconfig > /dev/null 2>&1
+          rm -rf drivers/kernelsu
+          cp -a "$HOME/ksu/kernel" drivers/kernelsu
+          sed -i 's/^obj-$(CONFIG_KSU)/obj-y/' drivers/kernelsu/Makefile
+          sed -i 's/20000 + $(KSU_GIT_VERSION)/22001 + 0/' drivers/kernelsu/Makefile
+          grep -q 'kernelsu' drivers/Makefile || echo 'obj-y += kernelsu/' >> drivers/Makefile
+          git add -A drivers/kernelsu drivers/Makefile >/dev/null 2>&1 || true
+          echo "== clean base prepared ==" > "$HOME/result.log"
+
+      - name: Compat layer (fix310.sh)
+        run: |
+          set -uo pipefail
+          cd "$HOME/kernel"
+          sh "$GITHUB_WORKSPACE/ci/fix310.sh" drivers/kernelsu 2>&1 | tee -a "$HOME/result.log"
+
+      - name: Official integration points (spec310.py)
+        run: |
+          set -uo pipefail
+          python3 "$GITHUB_WORKSPACE/ci/spec310.py" "$HOME/kernel" 2>&1 | tee -a "$HOME/result.log"
+
+      - name: fsnotify 3.10 mark API (fsn310.sh)
+        run: |
+          set -uo pipefail
+          sh "$GITHUB_WORKSPACE/ci/fsn310.sh" "$HOME/kernel" 2>&1 | tee -a "$HOME/result.log"
+
+      - name: Step markers (trace310.py)
+        if: inputs.trace == '1'
+        run: |
+          set -uo pipefail
+          python3 "$GITHUB_WORKSPACE/ci/trace310.py" "$HOME/kernel" 2>&1 | tee -a "$HOME/result.log"
+
+      - name: Patch manifest
+        run: |
+          set -uo pipefail
+          cd "$HOME/kernel"
+          { git diff > "$HOME/ksu2-310.diff" 2>/dev/null || true; } 
+          wc -l "$HOME/ksu2-310.diff" >> "$HOME/result.log" || true
+          grep -c 'dsh310:' drivers/kernelsu/*.c >> "$HOME/result.log" || true
+
+      - name: Build Image.gz
+        run: |
+          set -uo pipefail
+          cd "$HOME/kernel"
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          { make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" Image.gz > "$HOME/build.log" 2>&1; echo "EXIT=$?" >> "$HOME/result.log"; } || true
+          { echo "--- errors ---"; grep -E "error:|fatal error:|Error [0-9]|undefined reference" "$HOME/build.log" | head -20 >> "$HOME/result.log" || true; tail -8 "$HOME/build.log" >> "$HOME/result.log" || true; ls -l "$HOME/kout/arch/arm64/boot/Image.gz" >> "$HOME/result.log" 2>/dev/null || echo NO_IMAGE >> "$HOME/result.log"; } || true
+          cat "$HOME/result.log"
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ksu2-310-trace
+          path: |
+            /home/runner/result.log
+            /home/runner/build.log
+            /home/runner/ksu2-310.diff
+            /home/runner/kout/arch/arm64/boot/Image.gz
+            /home/runner/kout/System.map
+          if-no-files-found: warn

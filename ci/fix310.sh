@@ -299,6 +299,18 @@ sed -i 's/= selinux_inode(inode);/= ksu310_selinux_inode(inode);/' "$D/sucompat.
 sed -i 's/return strncpy_from_user_nofault(dst, unsafe_addr, count);/return ksu310_strncpy_from_user_nofault(dst, unsafe_addr, count);/' "$D/kernel_compat.c"
 echo "ksu310 compat wired"
 
+# --- kuid_t/gid_t: 3.10 without CONFIG_UIDGID_STRICT_TYPE_CHECKS ----------------
+# kuid_t IS uid_t, so ".val" (4.x) does not exist; keep kernelsource agnostic.
+for pass in 1 2 3; do
+  for f in "$D"/*.c "$D"/*.h; do
+    sed -i -E \
+      -e "s/([A-Za-z_][A-Za-z0-9_]*)->([a-z_]*uid|[a-z_]*gid)\.val([^A-Za-z0-9_]|$)/\1->\2\3/g" \
+      -e "s/([^A-Za-z0-9_])([a-z_]*uid|[a-z_]*gid)\.val([^A-Za-z0-9_]|$)/\1\2\3/g" \
+      -e "s/(current_uid|current_fsuid|current_euid|current_gid|current_fsgid)\(\)\.val/\1()/g" "$f"
+  done
+done
+echo "fix310 uidgid: remaining .val = $(grep -c "\.val" "$D/manager.h" 2>/dev/null || echo 0)"
+
 # --- 3.10 header scaffolding (idempotent) -------------------------------------
 KROOT="$(cd "$1/../.." && pwd)"
 [ -d "$KROOT/include/linux" ] || KROOT="$(cd "$1/.." && pwd)"

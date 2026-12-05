@@ -124,7 +124,7 @@ jobs:
           node -e '
             const fs=require("fs");const f="boot-4.4-addr8000.img";const b=fs.readFileSync(f);
             console.log("old kaddr",b.readUInt32LE(8));
-            b.writeUInt32LE(0x80008000,8);
+            b.writeUInt32LE(0x80008000,12);
             fs.writeFileSync(f,b);console.log("new kaddr 0x80008000");
           '
           gzip -9 -k -f boot-4.4-addr8000.img

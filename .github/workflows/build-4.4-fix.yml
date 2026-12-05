@@ -122,7 +122,7 @@ jobs:
             const fs=require("fs");
             const b=fs.readFileSync("${{ inputs.base_boot }}");
             const cur=b.slice(64,64+512).toString("ascii").replace(/\0[\s\S]*$/,"").trim();
-            const add=" loglevel=7 ignore_loglevel initcall_debug";
+            const add=" console=tty0 loglevel=9 ignore_loglevel initcall_debug log_buf_len=1M";
             const nw=(cur+add).slice(0,512);
             b.write(nw,64,"ascii");
             fs.writeFileSync("base-cmd.img",b);

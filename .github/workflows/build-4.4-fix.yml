@@ -67,6 +67,8 @@ jobs:
           s = p.read_text()
           # 删掉我们自己的 memreserve（保留区改由 DT 声明，且地址换成设备真实值）
           s = re.sub(r"^/memreserve/.*\n", "", s, flags=re.M)
+          # 重新声明本机真实 pstore 区（memblock 必须保留，否则 ramoops 写到的内存会被别人占）
+          s = s.replace("/ {", "/memreserve/ 0x00000000 0x8c400000 0x00100000;\n/ {", 1)
           new_node = """\tramoops: ramoops@8c400000 {
           \t\tcompatible = "ramoops";
           \t\tstatus = "okay";
@@ -157,10 +159,23 @@ jobs:
       - name: repack boot (dt_size @40)
         run: |
           set -e
-          node tools/bootimg.js repack "${{ inputs.base_boot }}" out/arch/arm64/boot/Image dt.img boot-4.4.img
+          node -e '
+            const fs=require("fs");
+            const b=fs.readFileSync("${{ inputs.base_boot }}");
+            const cur=b.slice(64,64+512).toString("ascii").replace(/\0[\s\S]*$/,"").trim();
+            const add=" loglevel=7 ignore_loglevel initcall_debug";
+            const nw=(cur+add).slice(0,512);
+            b.write(nw,64,"ascii");
+            fs.writeFileSync("base-cmd.img",b);
+            console.log("cmdline:",nw);
+          '
+          node tools/bootimg.js repack base-cmd.img out/arch/arm64/boot/Image dt.img boot-4.4.img
+          node tools/bootimg.js repack base-cmd.img out/arch/arm64/boot/Image.gz dt.img boot-4.4-gz.img
+          node tools/fixkaddr.js out/arch/arm64/boot/Image boot-4.4.img boot-4.4-gz.img
           node tools/bootimg.js unpack boot-4.4.img
           gzip -9 -k -f boot-4.4.img
-          ls -l boot-4.4.img boot-4.4.img.gz
+          gzip -9 -k -f boot-4.4-gz.img
+          ls -l boot-4.4.img boot-4.4-gz.img boot-4.4.img.gz boot-4.4-gz.img.gz
 
       - name: publish release (fast download via mirror)
         env:
@@ -168,7 +183,7 @@ jobs:
         run: |
           TAG="44-${{ github.run_number }}"
           gh release create "$TAG" --repo "${{ github.repository }}" --title "4.4 build $TAG" --notes "kernel4.4 boot test" || true
-          gh release upload "$TAG" boot-4.4.img.gz dt.img out/arch/arm64/boot/Image out/arch/arm64/boot/dts/qcom/*wt88047*.dtb out/.config --repo "${{ github.repository }}" --clobber
+          gh release upload "$TAG" boot-4.4.img.gz boot-4.4-gz.img.gz dt.img out/arch/arm64/boot/Image.gz out/arch/arm64/boot/Image out/arch/arm64/boot/dts/qcom/*wt88047*.dtb out/.config --repo "${{ github.repository }}" --clobber
           echo "release: https://github.com/${{ github.repository }}/releases/tag/$TAG"
 
       - uses: actions/upload-artifact@v4

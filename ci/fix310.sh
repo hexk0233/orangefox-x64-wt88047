@@ -311,6 +311,40 @@ for pass in 1 2 3; do
 done
 echo "fix310 uidgid: remaining .val = $(grep -c "\.val" "$D/manager.h" 2>/dev/null || echo 0)"
 
+# --- fsnotify 3.10: handle_event wrapper + full_name_hash(name,len) -------------
+PO="$D/pkg_observer.c"
+if [ -f "$PO" ] && ! grep -q "ksu_handle_event_310" "$PO"; then
+  cat > "$D/.ksu310_wrap.inc" <<"EOW"
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 9, 0)
+static int ksu_handle_event_310(struct fsnotify_group *group,
+                                struct fsnotify_mark *mark, u32 mask,
+                                void *data, int data_type,
+                                const unsigned char *file_name, u32 cookie)
+{
+    struct inode *inode = NULL;
+    struct qstr qname;
+    int n;
+    if (data_type == FSNOTIFY_EVENT_INODE)
+        inode = (struct inode *)data;
+    if (!file_name)
+        return 0;
+    n = strlen(file_name);
+    if (n > 255)
+        return 0;
+    qname.name = file_name;
+    qname.len = n;
+    qname.hash = full_name_hash(file_name, n);
+    return ksu_handle_inode_event(mark, mask, inode, NULL, &qname, cookie);
+}
+#endif
+EOW
+  awk -v wf="$D/.ksu310_wrap.inc" "/^static const struct fsnotify_ops ksu_ops = \{/ && !done { while ((getline line < wf) > 0) print line; done=1 } { print }" "$PO" > "$PO.tmp" && mv "$PO.tmp" "$PO"
+  sed -i "s/\.handle_inode_event = ksu_handle_inode_event,/.handle_event = ksu_handle_event_310,/" "$PO"
+  echo "fix310 fsnotify: handle_event wrapper installed"
+fi
+sed -i -E "s/full_name_hash\(NULL, ([^,]+), ([^)]+)\)/full_name_hash(\1, \2)/g" "$D/throne_tracker.c" 2>/dev/null || true
+echo "fix310 hash: full_name_hash(NULL,..) remaining = $(grep -c "full_name_hash(NULL" "$D/throne_tracker.c" 2>/dev/null || echo 0)"
+
 # --- 3.10 header scaffolding (idempotent) -------------------------------------
 KROOT="$(cd "$1/../.." && pwd)"
 [ -d "$KROOT/include/linux" ] || KROOT="$(cd "$1/.." && pwd)"

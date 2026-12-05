@@ -22,7 +22,7 @@ jobs:
           set -e
           Q=kernel/arch/arm/boot/dts/qcom
           if ls arch/arm/boot/dts/qcom/*.dts* >/dev/null 2>&1; then cp arch/arm/boot/dts/qcom/*.dts* $Q/; fi
-          if [ -f arch/arm/boot/dts/qcom/msm8916-wt88047-m1.dts ]; then echo 'dtb-$(CONFIG_ARCH_MSM8916) += msm8916-wt88047-m1.dtb' >> $Q/Makefile; fi
+          if [ -f arch/arm/boot/dts/qcom/msm8916-wt88047-m1.dts ]; then sed -i "/^ifeq (\$(CONFIG_ARM64),y)/i dtb-\$(CONFIG_ARCH_MSM8916) += msm8916-wt88047-m1.dtb" $Q/Makefile; fi
           ls $Q | grep wt88047 || true
       - name: deps
         run: |

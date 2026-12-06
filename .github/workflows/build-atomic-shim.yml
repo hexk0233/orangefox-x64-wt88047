@@ -1,0 +1,25 @@
+name: build-atomic-shim
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get arm toolchain
+        run: git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_arm_arm-linux-androideabi-4.9 tc
+      - name: Compile shim
+        run: |
+          set -e
+          GCC=$(find tc -type f -name 'arm-linux-androideabi-gcc' | head -1)
+          echo "gcc=$GCC"
+          "$GCC" --version | head -1
+          mkdir -p out
+          "$GCC" -march=armv7-a -mfloat-abi=softfp -mfpu=vfpv3-d16 -fPIC -shared -nostdlib -Os -fno-stack-protector -ffreestanding -I . cam/shim.c -o out/libatomic_compat.so
+          file out/libatomic_compat.so
+          ls -l out
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create shim-${{ github.run_id }} out/libatomic_compat.so --title "atomic shim ${{ github.run_id }}" --notes "32-bit libatomic_compat.so for old camera blobs on 8.1"

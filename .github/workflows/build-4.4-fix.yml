@@ -90,10 +90,11 @@ jobs:
           ./kernel/scripts/config --file out/.config -e PSTORE -e PSTORE_RAM -e PSTORE_CONSOLE -e PSTORE_PMSG -e FRAMEBUFFER_CONSOLE -e VT -e PRINTK_TIME -d PSTORE_FTRACE
           make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out olddefconfig
           grep -E '^CONFIG_(PSTORE|FRAMEBUFFER_CONSOLE|VT)=' out/.config || true
-          make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out -j$(nproc) Image dtbs 2>&1 | tee build.log || (echo "---- build tail ----"; tail -60 build.log; exit 1)
-          if [ ! -f out/arch/arm64/boot/Image.gz ]; then make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE O=$PWD/out Image.gz 2>/dev/null || true; fi
+          make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE TEXT_OFFSET=0x00008000 O=$PWD/out -j$(nproc) Image dtbs 2>&1 | tee build.log || (echo "---- build tail ----"; tail -60 build.log; exit 1)
+          if [ ! -f out/arch/arm64/boot/Image.gz ]; then make -C kernel ARCH=arm64 CROSS_COMPILE=$CROSS_COMPILE TEXT_OFFSET=0x00008000 O=$PWD/out Image.gz 2>/dev/null || true; fi
           if [ ! -f out/arch/arm64/boot/Image.gz ]; then gzip -9 -c out/arch/arm64/boot/Image > out/arch/arm64/boot/Image.gz; fi
           ls -l out/arch/arm64/boot/Image out/arch/arm64/boot/Image.gz
+          node -e "const f=require(\x27fs\x27),b=f.readFileSync(\x27out/arch/arm64/boot/Image\x27);console.log(\x27Image text_offset=0x\x27+b.readBigUInt64LE(8).toString(16),\x27 magic=0x\x27+b.readUInt32LE(56).toString(16))"
           ls -l out/arch/arm64/boot/Image
 
       - name: dtbtool (QCDT v2)

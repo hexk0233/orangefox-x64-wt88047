@@ -111,7 +111,7 @@ jobs:
             for(let i=0;i<Math.min(n,4);i++){const o=12+i*24;console.log(i,"plat",b.readUInt32LE(o),"var",b.readUInt32LE(o+4),"soc",b.readUInt32LE(o+8),"off",b.readUInt32LE(o+16),"size",b.readUInt32LE(o+20));}
           '
           ls -l out/arch/arm64/boot/dts/qcom/*wt88047*.dtb
-          node tools/checkrsv.js out/arch/arm64/boot/dts/qcom/msm8916-wt88047-44.dtb
+          node tools/checkrsv.js out/arch/arm64/boot/dts/qcom/msm8916-wt88047-44-mdss-off.dtb
           for f in out/arch/arm64/boot/dts/qcom/*wt88047*.dtb; do
             echo "== $f"; strings -a "$f" | grep -iE 'otm1285|nt35521|ramoops' | head -6
           done

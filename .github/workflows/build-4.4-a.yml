@@ -29,7 +29,7 @@ jobs:
           make -C k O=$PWD/out ARCH=arm64 CROSS_COMPILE=$PWD/tc/bin/aarch64-linux-android- Image -j$(nproc) > build.log 2>&1 || (tail -80 build.log; exit 1)
           gzip -9 -c out/arch/arm64/boot/Image > out/Image.gz
           gcc -E -P -nostdinc -undef -x assembler-with-cpp \
-            -I k/arch/arm/boot/dts/qcom -I k/arch/arm/boot/dts \
+            -I k/arch/arm/boot/dts/qcom -I k/arch/arm/boot/dts -I k/include \
             dts/msm8916-wt88047-44b.dts > out/wt44b.pre.dts
           out/scripts/dtc/dtc -I dts -O dtb -o out/wt88047-44b.dtb out/wt44b.pre.dts
           ls -l out/arch/arm64/boot/Image out/wt88047-44b.dtb

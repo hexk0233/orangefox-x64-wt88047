@@ -1,8 +1,6 @@
 name: build-4.4-a
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -16,21 +14,19 @@ jobs:
       - name: Apply dts
         run: |
           cp dts/*.dts* k/arch/arm/boot/dts/qcom/
+          printf "\ndtb-\$(CONFIG_ARCH_MSM8916) += msm8916-wt88047-44.dtb\n" >> k/arch/arm/boot/dts/qcom/Makefile
           cd k
-          head -5 arch/arm/boot/dts/qcom/Makefile
-          printf '\ndtb-$(CONFIG_ARCH_MSM8916) += msm8916-wt88047-44.dtb\n' >> arch/arm/boot/dts/qcom/Makefile
           scripts/config --file arch/arm64/configs/lineageos_a37f_defconfig \
             -e VT -e VT_CONSOLE -e FRAMEBUFFER_CONSOLE -e DUMMY_CONSOLE \
             -e FONT_8x16 -e LOGO -e RD_GZIP -e PSTORE -e PSTORE_RAM -e PSTORE_CONSOLE \
-            -e PSTORE_PMSG -e PSTORE_FTRACE -e PANIC_TIMEOUT=10 -e SERIAL_MSM -e SERIAL_MSM_HSL \
-            -e KALLSYMS_ALL -e MAGIC_SYSRQ -e TOUCHSCREEN_FT5X06
+            -e PSTORE_PMSG -e SERIAL_MSM -e SERIAL_MSM_HSL \
+            -e KALLSYMS_ALL -e MAGIC_SYSRQ -e TOUCHSCREEN_FT5X06 \
+            --set-val PANIC_TIMEOUT 10
       - name: Build
         run: |
           export PATH=$PWD/tc/bin:$PATH
-          make -C k O=out ARCH=arm64 CROSS_COMPILE=$PWD/tc/bin/aarch64-linux-android- \
-            lineageos_a37f_defconfig >/dev/null
-          make -C k O=out ARCH=arm64 CROSS_COMPILE=$PWD/tc/bin/aarch64-linux-android- \
-            Image dtbs -j$(nproc) > build.log 2>&1 || (tail -60 build.log; exit 1)
+          make -C k O=$PWD/out ARCH=arm64 CROSS_COMPILE=$PWD/tc/bin/aarch64-linux-android- lineageos_a37f_defconfig >/dev/null
+          make -C k O=$PWD/out ARCH=arm64 CROSS_COMPILE=$PWD/tc/bin/aarch64-linux-android- Image dtbs -j$(nproc) > build.log 2>&1 || (tail -60 build.log; exit 1)
           ls -l out/arch/arm64/boot/Image out/arch/arm64/boot/dts/qcom/msm8916-wt88047-44.dtb
           gzip -9 -c out/arch/arm64/boot/Image > out/Image.gz
       - name: Publish

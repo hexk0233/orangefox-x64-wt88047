@@ -1,0 +1,42 @@
+name: build-4.4-a
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Clone toolchain
+        run: git clone --depth=1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 tc
+      - name: Clone kernel
+        run: git clone --depth=1 -b msm8916-4.4 https://github.com/Megh-Rana/kernel_oppo_msm8916-4.4 k
+      - name: Apply dts
+        run: |
+          cp dts/*.dts* k/arch/arm/boot/dts/qcom/
+          cd k
+          head -5 arch/arm/boot/dts/qcom/Makefile
+          printf '\ndtb-$(CONFIG_ARCH_MSM8916) += msm8916-wt88047-44.dtb\n' >> arch/arm/boot/dts/qcom/Makefile
+          scripts/config --file arch/arm64/configs/lineageos_a37f_defconfig \
+            -e VT -e VT_CONSOLE -e FRAMEBUFFER_CONSOLE -e DUMMY_CONSOLE \
+            -e FONT_8x16 -e LOGO -e RD_GZIP -e PSTORE -e PSTORE_RAM -e PSTORE_CONSOLE \
+            -e PSTORE_PMSG -e PSTORE_FTRACE -e PANIC_TIMEOUT=10 -e SERIAL_MSM -e SERIAL_MSM_HSL \
+            -e KALLSYMS_ALL -e MAGIC_SYSRQ -e TOUCHSCREEN_FT5X06
+      - name: Build
+        run: |
+          export PATH=$PWD/tc/bin:$PATH
+          make -C k O=out ARCH=arm64 CROSS_COMPILE=$PWD/tc/bin/aarch64-linux-android- \
+            lineageos_a37f_defconfig >/dev/null
+          make -C k O=out ARCH=arm64 CROSS_COMPILE=$PWD/tc/bin/aarch64-linux-android- \
+            Image dtbs -j$(nproc) > build.log 2>&1 || (tail -60 build.log; exit 1)
+          ls -l out/arch/arm64/boot/Image out/arch/arm64/boot/dts/qcom/msm8916-wt88047-44.dtb
+          gzip -9 -c out/arch/arm64/boot/Image > out/Image.gz
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=44a-${{ github.run_number }}
+          gh release create $TAG --title $TAG --notes "4.4 A-test" \
+            out/arch/arm64/boot/Image out/Image.gz \
+            out/arch/arm64/boot/dts/qcom/msm8916-wt88047-44.dtb out/.config build.log

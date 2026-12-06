@@ -15,6 +15,8 @@ jobs:
         run: |
           cp dts/*.dts* k/arch/arm/boot/dts/qcom/
           printf "\ndtb-\$(CONFIG_ARCH_MSM8916) += msm8916-wt88047-44.dtb\n" >> k/arch/arm/boot/dts/qcom/Makefile
+          tail -5 k/arch/arm/boot/dts/qcom/Makefile
+          ls k/arch/arm64/boot/dts/ | head
           cd k
           scripts/config --file arch/arm64/configs/lineageos_a37f_defconfig \
             -e VT -e VT_CONSOLE -e FRAMEBUFFER_CONSOLE -e DUMMY_CONSOLE \
@@ -23,17 +25,26 @@ jobs:
             -e KALLSYMS_ALL -e MAGIC_SYSRQ -e TOUCHSCREEN_FT5X06 \
             --set-val PANIC_TIMEOUT 10
       - name: Build
+        shell: bash
         run: |
+          set -o pipefail
           export PATH=$PWD/tc/bin:$PATH
           make -C k O=$PWD/out ARCH=arm64 CROSS_COMPILE=$PWD/tc/bin/aarch64-linux-android- lineageos_a37f_defconfig >/dev/null
-          make -C k O=$PWD/out ARCH=arm64 CROSS_COMPILE=$PWD/tc/bin/aarch64-linux-android- Image dtbs -j$(nproc) > build.log 2>&1 || (tail -60 build.log; exit 1)
-          ls -l out/arch/arm64/boot/Image out/arch/arm64/boot/dts/qcom/msm8916-wt88047-44.dtb
+          grep -E "CONFIG_ARCH_MSM8916|CONFIG_ARCH_MSM8937|CONFIG_PSTORE" out/.config | head
+          make -C k O=$PWD/out ARCH=arm64 CROSS_COMPILE=$PWD/tc/bin/aarch64-linux-android- Image dtbs -j$(nproc) 2>&1 | tail -120
+          echo "--- find dtb"
+          find out -name "*wt88047*" | head
+          D=$(find out -name "msm8916-wt88047-44.dtb" | head -1)
+          [ -n "$D" ] || { echo NO_DTB; exit 1; }
+          cp "$D" out/wt88047-44.dtb
           gzip -9 -c out/arch/arm64/boot/Image > out/Image.gz
+          ls -l out/arch/arm64/boot/Image out/wt88047-44.dtb
       - name: Publish
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG=44a-${{ github.run_number }}
           gh release create $TAG --title $TAG --notes "4.4 A-test" \
-            out/arch/arm64/boot/Image out/Image.gz \
-            out/arch/arm64/boot/dts/qcom/msm8916-wt88047-44.dtb out/.config build.log
+            out/arch/arm64/boot/Image out/Image.gz out/wt88047-44.dtb out/.config 2>/dev/null || \
+          gh release upload $TAG out/arch/arm64/boot/Image out/Image.gz out/wt88047-44.dtb out/.config --clobber

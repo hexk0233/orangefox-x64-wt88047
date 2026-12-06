@@ -75,6 +75,7 @@ jobs:
           CONFIG_PSTORE_FTRACE=n
           CONFIG_PANIC_TIMEOUT=10
           CONFIG_TOUCHSCREEN_FT5X06=y
+          CONFIG_MSMB_CAMERA=n
           CONFIG_FB_MSM=n
           CONFIG_FB_MSM_MDSS=n
           CONFIG_SERIAL_MSM=y

@@ -40,7 +40,7 @@
 
 	reserved-memory {
 		ramoops_region: ramoops_region@8c400000 {
-			reg = <0x0 0x8c400000 0x0 0x00100000>;
+			reg = <0x0 0xffe00000 0x0 0x00200000>;
 			compatible = "removed-dma-pool";
 			no-map;
 		};

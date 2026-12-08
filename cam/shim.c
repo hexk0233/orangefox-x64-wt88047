@@ -1,5 +1,4 @@
 #include <stdint.h>
-#include <string.h>
 #define EXPORT __attribute__((visibility("default")))
 EXPORT int32_t android_atomic_acquire_load(volatile const int32_t* a){return __atomic_load_n(a,__ATOMIC_ACQUIRE);}
 EXPORT int32_t android_atomic_release_load(volatile const int32_t* a){return __atomic_load_n(a,__ATOMIC_RELAXED);}
@@ -17,4 +16,4 @@ EXPORT int android_atomic_release_cas(int32_t e,int32_t n,volatile int32_t* a){r
 
 /* ---- SensorManager default ctor stub: this ROM libsensor only exports C1ERKNS_8String16E ---- */
 void *sm_default_ctor(void *self) __asm__("_ZN7android13SensorManagerC1Ev");
-void *sm_default_ctor(void *self){ if(self) memset(self,0,8); return self; }
+void *sm_default_ctor(void *self){ if(self){ volatile unsigned *p=(volatile unsigned*)self; p[0]=0; p[1]=0; } return self; }

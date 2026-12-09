@@ -23,4 +23,4 @@ void *sm_default_ctor(void *self){ if(self){ volatile unsigned *p=(volatile unsi
 EXPORT unsigned char stat_supervision[4096] __asm__("_ZN7android2os10statistics29g_pBinderSupervisionCallBacksE") __attribute__((used, aligned(8)));
 /* some blobs import extern "C" helpers from libandroid_runtime */
 EXPORT void *sm_string16_ctor(void *self, const void *name) __asm__("_ZN7android13SensorManagerC1ERKNS_8String16E");
-EXPORT void *sm_string16_ctor(void *self, const void *name){ (void)name; if(self){ volatile unsigned *p=(volatile unsigned*)self; for(int i=0;i<16;i++) p[i]=0; } return self; }
+EXPORT void *sm_string16_ctor(void *self, const void *name){ (void)name; if(self){ volatile unsigned *p=(volatile unsigned*)self; int i; for(i=0;i<16;i++) p[i]=0; } return self; }

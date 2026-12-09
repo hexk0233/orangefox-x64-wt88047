@@ -17,3 +17,10 @@ EXPORT int android_atomic_release_cas(int32_t e,int32_t n,volatile int32_t* a){r
 /* ---- SensorManager default ctor stub: this ROM libsensor only exports C1ERKNS_8String16E ---- */
 void *sm_default_ctor(void *self) __asm__("_ZN7android13SensorManagerC1Ev");
 void *sm_default_ctor(void *self){ if(self){ volatile unsigned *p=(volatile unsigned*)self; p[0]=0; p[1]=0; } return self; }
+
+/* ---- linker-satisfying stubs for stale libandroid_runtime / stats module ---- */
+/* data symbol referenced by some 32-bit libandroid_runtime builds (MIUI supervision) */
+EXPORT unsigned char stat_supervision[4096] __asm__("_ZN7android2os10statistics29g_pBinderSupervisionCallBacksE") __attribute__((used, aligned(8)));
+/* some blobs import extern "C" helpers from libandroid_runtime */
+EXPORT void *sm_string16_ctor(void *self, const void *name) __asm__("_ZN7android13SensorManagerC1ERKNS_8String16E");
+EXPORT void *sm_string16_ctor(void *self, const void *name){ (void)name; if(self){ volatile unsigned *p=(volatile unsigned*)self; for(int i=0;i<16;i++) p[i]=0; } return self; }

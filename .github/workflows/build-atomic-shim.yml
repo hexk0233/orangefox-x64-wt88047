@@ -16,10 +16,10 @@ jobs:
           echo "gcc=$GCC"
           "$GCC" --version | head -1
           mkdir -p out
-          "$GCC" -march=armv7-a -mfloat-abi=softfp -mfpu=vfpv3-d16 -fPIC -shared -nostdlib -Os -fno-stack-protector -ffreestanding -I . cam/shim.c -o out/libatomic_compat.so
-          file out/libatomic_compat.so
+          "$GCC" -march=armv7-a -mfloat-abi=softfp -mfpu=vfpv3-d16 -fPIC -shared -nostdlib -Os -fno-stack-protector -ffreestanding -I . cam/shim.c -o out/libcamfix.so
+          file out/libcamfix.so
           ls -l out
       - name: Publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release create shim-${{ github.run_id }} out/libatomic_compat.so --title "atomic shim ${{ github.run_id }}" --notes "32-bit libatomic_compat.so for old camera blobs on 8.1"
+        run: gh release create shim-${{ github.run_id }} out/libcamfix.so --title "atomic shim ${{ github.run_id }}" --notes "32-bit libcamfix.so for old camera blobs on 8.1"

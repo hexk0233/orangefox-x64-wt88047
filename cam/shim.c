@@ -24,3 +24,63 @@ EXPORT unsigned char stat_supervision[4096] __asm__("_ZN7android2os10statistics2
 /* some blobs import extern "C" helpers from libandroid_runtime */
 EXPORT void *sm_string16_ctor(void *self, const void *name) __asm__("_ZN7android13SensorManagerC1ERKNS_8String16E");
 EXPORT void *sm_string16_ctor(void *self, const void *name){ (void)name; if(self){ volatile unsigned *p=(volatile unsigned*)self; int i; for(i=0;i<16;i++) p[i]=0; } return self; }
+
+/* ===== minimal libsensor ABI stub (so libandroid resolves without importing
+   the real vendor libsensor that mixes vndk-sp libutils and aborts) ===== */
+#define STUB(name) __asm__(name)
+void *sm_getSensorList(void *self, void **list) STUB("_ZN7android13SensorManager13getSensorListEPPKPKNS_6SensorE");
+void *sm_getSensorList(void *self, void **list){ (void)self; if(list) *list=0; return 0; }
+void *sm_createEventQueue(void *self, unsigned long n, int len, int mode) STUB("_ZN7android13SensorManager16createEventQueueENS_7String8Ei");
+void *sm_createEventQueue(void *self, unsigned long n, int len, int mode){ (void)self;(void)n;(void)len;(void)mode; return 0; }
+void *sm_getDefaultSensor(void *self, int type) STUB("_ZN7android13SensorManager16getDefaultSensorEi");
+void *sm_getDefaultSensor(void *self, int type){ (void)self;(void)type; return 0; }
+void *sm_createDirectChannel(void *self, unsigned int a, int b, const void *h) STUB("_ZN7android13SensorManager19createDirectChannelEjiPK13native_handle");
+void *sm_createDirectChannel(void *self, unsigned int a, int b, const void *h){ (void)self;(void)a;(void)b;(void)h; return 0; }
+void *sm_destroyDirectChannel(void *self, int a) STUB("_ZN7android13SensorManager20destroyDirectChannelEi");
+void *sm_destroyDirectChannel(void *self, int a){ (void)self;(void)a; return 0; }
+void *sm_getInstance(void *self, const void *pkg) STUB("_ZN7android13SensorManager21getInstanceForPackageERKNS_8String16E");
+void *sm_getInstance(void *self, const void *pkg){ (void)self;(void)pkg; return (void*)0; }
+void *sm_configureDirectChannel(void *self, int a, int b, int c) STUB("_ZN7android13SensorManager22configureDirectChannelEiii");
+void *sm_configureDirectChannel(void *self, int a, int b, int c){ (void)self;(void)a;(void)b;(void)c; return 0; }
+
+long seq_read(void *self, void *ev, unsigned n) STUB("_ZN7android16SensorEventQueue4readEP12ASensorEventj");
+long seq_read(void *self, void *ev, unsigned n){ (void)self;(void)ev;(void)n; return -1; }
+int seq_sendAck(void *self, const void *ev, int n) STUB("_ZN7android16SensorEventQueue7sendAckEPK12ASensorEventi");
+int seq_sendAck(void *self, const void *ev, int n){ (void)self;(void)ev;(void)n; return 0; }
+int seq_enable(void *self, const void *s) STUB("_ZNK7android16SensorEventQueue12enableSensorEPKNS_6SensorE");
+int seq_enable(void *self, const void *s){ (void)self;(void)s; return 0; }
+int seq_enable2(void *self, int handle, int rate, int x, int y) STUB("_ZNK7android16SensorEventQueue12enableSensorEiixi");
+int seq_enable2(void *self, int handle, int rate, int x, int y){ (void)self;(void)handle;(void)rate;(void)x;(void)y; return 0; }
+int seq_setRate(void *self, const void *s, long long ns) STUB("_ZNK7android16SensorEventQueue12setEventRateEPKNS_6SensorEx");
+int seq_setRate(void *self, const void *s, long long ns){ (void)self;(void)s;(void)ns; return 0; }
+int seq_disable(void *self, const void *s) STUB("_ZNK7android16SensorEventQueue13disableSensorEPKNS_6SensorE");
+int seq_disable(void *self, const void *s){ (void)self;(void)s; return 0; }
+int seq_getFd(void *self) STUB("_ZNK7android16SensorEventQueue5getFdEv");
+int seq_getFd(void *self){ (void)self; return -1; }
+
+int sen_type(void *self) STUB("_ZNK7android6Sensor7getTypeEv");
+int sen_type(void *self){ (void)self; return 0; }
+int sen_handle(void *self) STUB("_ZNK7android6Sensor9getHandleEv");
+int sen_handle(void *self){ (void)self; return 0; }
+const char *sen_vendor(void *self) STUB("_ZNK7android6Sensor9getVendorEv");
+const char *sen_vendor(void *self){ (void)self; return 0; }
+const char *sen_name(void *self) STUB("_ZNK7android6Sensor7getNameEv");
+const char *sen_name(void *self){ (void)self; return 0; }
+float sen_resolution(void *self) STUB("_ZNK7android6Sensor13getResolutionEv");
+float sen_resolution(void *self){ (void)self; return 0; }
+const char *sen_stringType(void *self) STUB("_ZNK7android6Sensor13getStringTypeEv");
+const char *sen_stringType(void *self){ (void)self; return 0; }
+int sen_reportingMode(void *self) STUB("_ZNK7android6Sensor16getReportingModeEv");
+int sen_reportingMode(void *self){ (void)self; return 0; }
+int sen_isWakeUp(void *self) STUB("_ZNK7android6Sensor14isWakeUpSensorEv");
+int sen_isWakeUp(void *self){ (void)self; return 0; }
+int sen_minDelay(void *self) STUB("_ZNK7android6Sensor11getMinDelayEv");
+int sen_minDelay(void *self){ (void)self; return 0; }
+int sen_fifoMax(void *self) STUB("_ZNK7android6Sensor20getFifoMaxEventCountEv");
+int sen_fifoMax(void *self){ (void)self; return 0; }
+int sen_fifoReserved(void *self) STUB("_ZNK7android6Sensor25getFifoReservedEventCountEv");
+int sen_fifoReserved(void *self){ (void)self; return 0; }
+int sen_directSupported(void *self, int t) STUB("_ZNK7android6Sensor28isDirectChannelTypeSupportedEi");
+int sen_directSupported(void *self, int t){ (void)self;(void)t; return 0; }
+int sen_directRate(void *self) STUB("_ZNK7android6Sensor31getHighestDirectReportRateLevelEv");
+int sen_directRate(void *self){ (void)self; return 0; }

@@ -1,0 +1,67 @@
+
+cam/libcameraservice.so:     file format elf32-littlearm
+
+
+Disassembly of section .text:
+
+000cc6c0 <__aeabi_llsl@@Base+0x1c7c>:
+   cc6c0:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc6c4:	e59fc000 	ldr	ip, [pc]	@ cc6cc <__aeabi_llsl@@Base+0x1c88>
+   cc6c8:	e08cf00f 	add	pc, ip, pc
+   cc6cc:	fff9ddac 			@ <UNDEFINED> instruction: 0xfff9ddac
+   cc6d0:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc6d4:	e59fc000 	ldr	ip, [pc]	@ cc6dc <__aeabi_llsl@@Base+0x1c98>
+   cc6d8:	e08cf00f 	add	pc, ip, pc
+   cc6dc:	fff9dda8 			@ <UNDEFINED> instruction: 0xfff9dda8
+   cc6e0:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc6e4:	e59fc000 	ldr	ip, [pc]	@ cc6ec <__aeabi_llsl@@Base+0x1ca8>
+   cc6e8:	e08cf00f 	add	pc, ip, pc
+   cc6ec:	fff9dda4 			@ <UNDEFINED> instruction: 0xfff9dda4
+   cc6f0:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc6f4:	e59fc000 	ldr	ip, [pc]	@ cc6fc <__aeabi_llsl@@Base+0x1cb8>
+   cc6f8:	e08cf00f 	add	pc, ip, pc
+   cc6fc:	fff9dda0 			@ <UNDEFINED> instruction: 0xfff9dda0
+   cc700:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc704:	e59fc000 	ldr	ip, [pc]	@ cc70c <__aeabi_llsl@@Base+0x1cc8>
+   cc708:	e08cf00f 	add	pc, ip, pc
+   cc70c:	fff9dd9c 			@ <UNDEFINED> instruction: 0xfff9dd9c
+   cc710:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc714:	e59fc000 	ldr	ip, [pc]	@ cc71c <__aeabi_llsl@@Base+0x1cd8>
+   cc718:	e08cf00f 	add	pc, ip, pc
+   cc71c:	fff9dd98 			@ <UNDEFINED> instruction: 0xfff9dd98
+   cc720:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc724:	e59fc000 	ldr	ip, [pc]	@ cc72c <__aeabi_llsl@@Base+0x1ce8>
+   cc728:	e08cf00f 	add	pc, ip, pc
+   cc72c:	fff9dd94 			@ <UNDEFINED> instruction: 0xfff9dd94
+   cc730:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc734:	e59fc000 	ldr	ip, [pc]	@ cc73c <__aeabi_llsl@@Base+0x1cf8>
+   cc738:	e08cf00f 	add	pc, ip, pc
+   cc73c:	fff9dd90 			@ <UNDEFINED> instruction: 0xfff9dd90
+   cc740:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc744:	e59fc000 	ldr	ip, [pc]	@ cc74c <__aeabi_llsl@@Base+0x1d08>
+   cc748:	e08cf00f 	add	pc, ip, pc
+   cc74c:	fff9dd8c 			@ <UNDEFINED> instruction: 0xfff9dd8c
+   cc750:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc754:	e59fc000 	ldr	ip, [pc]	@ cc75c <__aeabi_llsl@@Base+0x1d18>
+   cc758:	e08cf00f 	add	pc, ip, pc
+   cc75c:	fff9dd88 			@ <UNDEFINED> instruction: 0xfff9dd88
+   cc760:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc764:	e59fc000 	ldr	ip, [pc]	@ cc76c <__aeabi_llsl@@Base+0x1d28>
+   cc768:	e08cf00f 	add	pc, ip, pc
+   cc76c:	fff9dd84 			@ <UNDEFINED> instruction: 0xfff9dd84
+   cc770:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc774:	e59fc000 	ldr	ip, [pc]	@ cc77c <__aeabi_llsl@@Base+0x1d38>
+   cc778:	e08cf00f 	add	pc, ip, pc
+   cc77c:	fff9dd80 			@ <UNDEFINED> instruction: 0xfff9dd80
+   cc780:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc784:	e59fc000 	ldr	ip, [pc]	@ cc78c <__aeabi_llsl@@Base+0x1d48>
+   cc788:	e08cf00f 	add	pc, ip, pc
+   cc78c:	fff9dd7c 			@ <UNDEFINED> instruction: 0xfff9dd7c
+   cc790:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc794:	e59fc000 	ldr	ip, [pc]	@ cc79c <__aeabi_llsl@@Base+0x1d58>
+   cc798:	e08cf00f 	add	pc, ip, pc
+   cc79c:	fff9dd78 			@ <UNDEFINED> instruction: 0xfff9dd78
+   cc7a0:	46c04778 			@ <UNDEFINED> instruction: 0x46c04778
+   cc7a4:	e59fc000 	ldr	ip, [pc]	@ cc7ac <__aeabi_llsl@@Base+0x1d68>
+   cc7a8:	e08cf00f 	add	pc, ip, pc
+   cc7ac:	fff9dd74 			@ <UNDEFINED> instruction: 0xfff9dd74

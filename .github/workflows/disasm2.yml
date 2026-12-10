@@ -1,0 +1,18 @@
+name: disasm2
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq binutils-arm-linux-gnueabi
+      - run: arm-linux-gnueabi-objdump -d --start-address=0xcc6c0 --stop-address=0xcc7b0 cam/libcameraservice.so > stubs.txt; cat stubs.txt
+      - run: |
+          git config user.email a@b.c
+          git config user.name ci
+          git add stubs.txt
+          git commit -m "disasm stubs" || true
+          git push

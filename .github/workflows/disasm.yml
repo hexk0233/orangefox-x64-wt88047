@@ -10,12 +10,12 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq binutils-arm-linux-gnueabi
       - run: |
-          arm-linux-gnueabi-objdump -d --start-address=0x7fd58 --stop-address=0x7ff14 cam/libcameraservice.so > dis.txt
+          arm-linux-gnueabi-objdump -d -j .plt cam/libcameraservice.so > plt.txt
           arm-linux-gnueabi-objdump -R cam/libcameraservice.so > rel.txt
-          wc -l dis.txt rel.txt
+          wc -l plt.txt
       - run: |
           git config user.email a@b.c
           git config user.name ci
-          git add dis.txt rel.txt
-          git commit -m "disasm libcameraservice initialize" || true
+          git add plt.txt rel.txt
+          git commit -m "disasm plt" || true
           git push

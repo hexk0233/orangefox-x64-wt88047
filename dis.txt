@@ -1,0 +1,197 @@
+
+cam/libcameraservice.so:     file format elf32-littlearm
+
+
+Disassembly of section .text:
+
+0007fd58 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base>:
+   7fd58:	e92d 41f0 	stmdb	sp!, {r4, r5, r6, r7, r8, lr}
+   7fd5c:	b094      	sub	sp, #80	@ 0x50
+   7fd5e:	4605      	mov	r5, r0
+   7fd60:	4855      	ldr	r0, [pc, #340]	@ (7feb8 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x160>)
+   7fd62:	4616      	mov	r6, r2
+   7fd64:	460f      	mov	r7, r1
+   7fd66:	f105 0808 	add.w	r8, r5, #8
+   7fd6a:	4478      	add	r0, pc
+   7fd6c:	6800      	ldr	r0, [r0, #0]
+   7fd6e:	6800      	ldr	r0, [r0, #0]
+   7fd70:	9013      	str	r0, [sp, #76]	@ 0x4c
+   7fd72:	4640      	mov	r0, r8
+   7fd74:	f04c fcb4 	bl	cc6e0 <__aeabi_llsl@@Base+0x1c9c>
+   7fd78:	2e00      	cmp	r6, #0
+   7fd7a:	d076      	beq.n	7fe6a <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x112>
+   7fd7c:	f105 0010 	add.w	r0, r5, #16
+   7fd80:	4639      	mov	r1, r7
+   7fd82:	f04c fcb5 	bl	cc6f0 <__aeabi_llsl@@Base+0x1cac>
+   7fd86:	61ae      	str	r6, [r5, #24]
+   7fd88:	4629      	mov	r1, r5
+   7fd8a:	6830      	ldr	r0, [r6, #0]
+   7fd8c:	6804      	ldr	r4, [r0, #0]
+   7fd8e:	2000      	movs	r0, #0
+   7fd90:	e9cd 0010 	strd	r0, r0, [sp, #64]	@ 0x40
+   7fd94:	9012      	str	r0, [sp, #72]	@ 0x48
+   7fd96:	af0f      	add	r7, sp, #60	@ 0x3c
+   7fd98:	4638      	mov	r0, r7
+   7fd9a:	f04c fcb1 	bl	cc700 <__aeabi_llsl@@Base+0x1cbc>
+   7fd9e:	a910      	add	r1, sp, #64	@ 0x40
+   7fda0:	4630      	mov	r0, r6
+   7fda2:	463a      	mov	r2, r7
+   7fda4:	47a0      	blx	r4
+   7fda6:	4606      	mov	r6, r0
+   7fda8:	980f      	ldr	r0, [sp, #60]	@ 0x3c
+   7fdaa:	b130      	cbz	r0, 7fdba <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x62>
+   7fdac:	6801      	ldr	r1, [r0, #0]
+   7fdae:	f851 1c0c 	ldr.w	r1, [r1, #-12]
+   7fdb2:	4408      	add	r0, r1
+   7fdb4:	a90f      	add	r1, sp, #60	@ 0x3c
+   7fdb6:	f04a feab 	bl	cab10 <__aeabi_llsl@@Base+0xcc>
+   7fdba:	f89d 0040 	ldrb.w	r0, [sp, #64]	@ 0x40
+   7fdbe:	07c0      	lsls	r0, r0, #31
+   7fdc0:	d002      	beq.n	7fdc8 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x70>
+   7fdc2:	9812      	ldr	r0, [sp, #72]	@ 0x48
+   7fdc4:	f04a ffec 	bl	cada0 <__aeabi_llsl@@Base+0x35c>
+   7fdc8:	2e00      	cmp	r6, #0
+   7fdca:	d059      	beq.n	7fe80 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x128>
+   7fdcc:	493e      	ldr	r1, [pc, #248]	@ (7fec8 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x170>)
+   7fdce:	4628      	mov	r0, r5
+   7fdd0:	2200      	movs	r2, #0
+   7fdd2:	4479      	add	r1, pc
+   7fdd4:	f04c fc9c 	bl	cc710 <__aeabi_llsl@@Base+0x1ccc>
+   7fdd8:	4628      	mov	r0, r5
+   7fdda:	2101      	movs	r1, #1
+   7fddc:	2202      	movs	r2, #2
+   7fdde:	f04c fc9f 	bl	cc720 <__aeabi_llsl@@Base+0x1cdc>
+   7fde2:	f100 0148 	add.w	r1, r0, #72	@ 0x48
+   7fde6:	4839      	ldr	r0, [pc, #228]	@ (7fecc <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x174>)
+   7fde8:	4478      	add	r0, pc
+   7fdea:	6806      	ldr	r6, [r0, #0]
+   7fdec:	4630      	mov	r0, r6
+   7fdee:	f04c fc9f 	bl	cc730 <__aeabi_llsl@@Base+0x1cec>
+   7fdf2:	6830      	ldr	r0, [r6, #0]
+   7fdf4:	b1e0      	cbz	r0, 7fe30 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0xd8>
+   7fdf6:	4836      	ldr	r0, [pc, #216]	@ (7fed0 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x178>)
+   7fdf8:	ae08      	add	r6, sp, #32
+   7fdfa:	2200      	movs	r2, #0
+   7fdfc:	4478      	add	r0, pc
+   7fdfe:	6801      	ldr	r1, [r0, #0]
+   7fe00:	4630      	mov	r0, r6
+   7fe02:	f04c fc9d 	bl	cc740 <__aeabi_llsl@@Base+0x1cfc>
+   7fe06:	af10      	add	r7, sp, #64	@ 0x40
+   7fe08:	4631      	mov	r1, r6
+   7fe0a:	4638      	mov	r0, r7
+   7fe0c:	f000 f9f6 	bl	801fc <_ZNK7android21CameraProviderManager21pFindDeviceInfoLockedENS_8hardware12hidl_versionES2_@@Base+0x54>
+   7fe10:	1d28      	adds	r0, r5, #4
+   7fe12:	4639      	mov	r1, r7
+   7fe14:	f04c fc9c 	bl	cc750 <__aeabi_llsl@@Base+0x1d0c>
+   7fe18:	9810      	ldr	r0, [sp, #64]	@ 0x40
+   7fe1a:	b130      	cbz	r0, 7fe2a <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0xd2>
+   7fe1c:	6801      	ldr	r1, [r0, #0]
+   7fe1e:	f851 1c0c 	ldr.w	r1, [r1, #-12]
+   7fe22:	4408      	add	r0, r1
+   7fe24:	a910      	add	r1, sp, #64	@ 0x40
+   7fe26:	f04a fe73 	bl	cab10 <__aeabi_llsl@@Base+0xcc>
+   7fe2a:	a808      	add	r0, sp, #32
+   7fe2c:	f000 f9f8 	bl	80220 <_ZNK7android21CameraProviderManager21pFindDeviceInfoLockedENS_8hardware12hidl_versionES2_@@Base+0x78>
+   7fe30:	686e      	ldr	r6, [r5, #4]
+   7fe32:	f105 0128 	add.w	r1, r5, #40	@ 0x28
+   7fe36:	6830      	ldr	r0, [r6, #0]
+   7fe38:	f8d0 40a4 	ldr.w	r4, [r0, #164]	@ 0xa4
+   7fe3c:	ad10      	add	r5, sp, #64	@ 0x40
+   7fe3e:	4628      	mov	r0, r5
+   7fe40:	f04c fc8e 	bl	cc760 <__aeabi_llsl@@Base+0x1d1c>
+   7fe44:	af01      	add	r7, sp, #4
+   7fe46:	4631      	mov	r1, r6
+   7fe48:	462a      	mov	r2, r5
+   7fe4a:	4638      	mov	r0, r7
+   7fe4c:	47a0      	blx	r4
+   7fe4e:	4638      	mov	r0, r7
+   7fe50:	f04c fc8e 	bl	cc770 <__aeabi_llsl@@Base+0x1d2c>
+   7fe54:	9810      	ldr	r0, [sp, #64]	@ 0x40
+   7fe56:	b130      	cbz	r0, 7fe66 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x10e>
+   7fe58:	6801      	ldr	r1, [r0, #0]
+   7fe5a:	f851 1c0c 	ldr.w	r1, [r1, #-12]
+   7fe5e:	4408      	add	r0, r1
+   7fe60:	a910      	add	r1, sp, #64	@ 0x40
+   7fe62:	f04a fe55 	bl	cab10 <__aeabi_llsl@@Base+0xcc>
+   7fe66:	2500      	movs	r5, #0
+   7fe68:	e015      	b.n	7fe96 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x13e>
+   7fe6a:	491a      	ldr	r1, [pc, #104]	@ (7fed4 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x17c>)
+   7fe6c:	4b1a      	ldr	r3, [pc, #104]	@ (7fed8 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x180>)
+   7fe6e:	a21b      	add	r2, pc, #108	@ (adr r2, 7fedc <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x184>)
+   7fe70:	2006      	movs	r0, #6
+   7fe72:	4479      	add	r1, pc
+   7fe74:	447b      	add	r3, pc
+   7fe76:	f04a fe13 	bl	caaa0 <__aeabi_llsl@@Base+0x5c>
+   7fe7a:	f06f 0515 	mvn.w	r5, #21
+   7fe7e:	e00a      	b.n	7fe96 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x13e>
+   7fe80:	490e      	ldr	r1, [pc, #56]	@ (7febc <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x164>)
+   7fe82:	4a0f      	ldr	r2, [pc, #60]	@ (7fec0 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x168>)
+   7fe84:	4b0f      	ldr	r3, [pc, #60]	@ (7fec4 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x16c>)
+   7fe86:	2006      	movs	r0, #6
+   7fe88:	4479      	add	r1, pc
+   7fe8a:	447a      	add	r2, pc
+   7fe8c:	447b      	add	r3, pc
+   7fe8e:	f04a fe07 	bl	caaa0 <__aeabi_llsl@@Base+0x5c>
+   7fe92:	f06f 0525 	mvn.w	r5, #37	@ 0x25
+   7fe96:	4640      	mov	r0, r8
+   7fe98:	f04c fc72 	bl	cc780 <__aeabi_llsl@@Base+0x1d3c>
+   7fe9c:	481b      	ldr	r0, [pc, #108]	@ (7ff0c <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x1b4>)
+   7fe9e:	4478      	add	r0, pc
+   7fea0:	6800      	ldr	r0, [r0, #0]
+   7fea2:	6800      	ldr	r0, [r0, #0]
+   7fea4:	9913      	ldr	r1, [sp, #76]	@ 0x4c
+   7fea6:	1a40      	subs	r0, r0, r1
+   7fea8:	d103      	bne.n	7feb2 <_ZN7android21CameraProviderManager10initializeENS_2wpINS0_14StatusListenerEEEPNS0_23ServiceInteractionProxyE@@Base+0x15a>
+   7feaa:	4628      	mov	r0, r5
+   7feac:	b014      	add	sp, #80	@ 0x50
+   7feae:	e8bd 81f0 	ldmia.w	sp!, {r4, r5, r6, r7, r8, pc}
+   7feb2:	f04a fe35 	bl	cab20 <__aeabi_llsl@@Base+0xdc>
+   7feb6:	bf00      	nop
+   7feb8:	c446      	stmia	r4!, {r1, r2, r6}
+   7feba:	0006      	movs	r6, r0
+   7febc:	6497      	str	r7, [r2, #72]	@ 0x48
+   7febe:	0005      	movs	r5, r0
+   7fec0:	64b6      	str	r6, [r6, #72]	@ 0x48
+   7fec2:	0005      	movs	r5, r0
+   7fec4:	64a9      	str	r1, [r5, #72]	@ 0x48
+   7fec6:	0005      	movs	r5, r0
+   7fec8:	f292 0006 			@ <UNDEFINED> instruction: 0xf2920006
+   7fecc:	c480      	stmia	r4!, {r7}
+   7fece:	0006      	movs	r6, r0
+   7fed0:	c46c      	stmia	r4!, {r2, r3, r5, r6}
+   7fed2:	0006      	movs	r6, r0
+   7fed4:	64ad      	str	r5, [r5, #72]	@ 0x48
+   7fed6:	0005      	movs	r5, r0
+   7fed8:	64c1      	str	r1, [r0, #76]	@ 0x4c
+   7feda:	0005      	movs	r5, r0
+   7fedc:	7325      	strb	r5, [r4, #12]
+   7fede:	203a      	movs	r0, #58	@ 0x3a
+   7fee0:	6f4e      	ldr	r6, [r1, #116]	@ 0x74
+   7fee2:	7620      	strb	r0, [r4, #24]
+   7fee4:	6c61      	ldr	r1, [r4, #68]	@ 0x44
+   7fee6:	6469      	str	r1, [r5, #68]	@ 0x44
+   7fee8:	7320      	strb	r0, [r4, #12]
+   7feea:	7265      	strb	r5, [r4, #9]
+   7feec:	6976      	ldr	r6, [r6, #20]
+   7feee:	6563      	str	r3, [r4, #84]	@ 0x54
+   7fef0:	6920      	ldr	r0, [r4, #16]
+   7fef2:	746e      	strb	r6, [r5, #17]
+   7fef4:	7265      	strb	r5, [r4, #9]
+   7fef6:	6361      	str	r1, [r4, #52]	@ 0x34
+   7fef8:	6974      	ldr	r4, [r6, #20]
+   7fefa:	6e6f      	ldr	r7, [r5, #100]	@ 0x64
+   7fefc:	7020      	strb	r0, [r4, #0]
+   7fefe:	6f72      	ldr	r2, [r6, #116]	@ 0x74
+   7ff00:	7978      	ldrb	r0, [r7, #5]
+   7ff02:	7020      	strb	r0, [r4, #0]
+   7ff04:	6f72      	ldr	r2, [r6, #116]	@ 0x74
+   7ff06:	6976      	ldr	r6, [r6, #20]
+   7ff08:	6564      	str	r4, [r4, #84]	@ 0x54
+   7ff0a:	0064      	lsls	r4, r4, #1
+   7ff0c:	c312      	stmia	r3!, {r1, r4}
+   7ff0e:	0006      	movs	r6, r0
+
+0007ff10 <_ZN7android2wpINS_16CameraDeviceBase20NotificationListenerEEaSERKS3_@@Base>:
+   7ff10:	b570      	push	{r4, r5, r6, lr}
+   7ff12:	Address 0x7ff12 is out of bounds.
+

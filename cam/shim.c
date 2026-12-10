@@ -84,3 +84,37 @@ int sen_directSupported(void *self, int t) STUB("_ZNK7android6Sensor28isDirectCh
 int sen_directSupported(void *self, int t){ (void)self;(void)t; return 0; }
 int sen_directRate(void *self) STUB("_ZNK7android6Sensor31getHighestDirectReportRateLevelEv");
 int sen_directRate(void *self){ (void)self; return 0; }
+
+/* ---- extra libsensor entries required by 32-bit libandroid_runtime (stub set) ---- */
+void sm_getDynamicList(void *self, void *vec) STUB("_ZN7android13SensorManager20getDynamicSensorListERNS_6VectorINS_6SensorEEE");
+void sm_getDynamicList(void *self, void *vec){ (void)self; if(vec){ volatile unsigned *p=(volatile unsigned*)vec; int i; for(i=0;i<4;i++) p[i]=0; } }
+void sm_setOpParam(void *self, int a, int b, const void *vf, const void *vi) STUB("_ZN7android13SensorManager21setOperationParameterEiiRKNS_6VectorIfEERKNS1_IiEE");
+void sm_setOpParam(void *self, int a, int b, const void *vf, const void *vi){ (void)self;(void)a;(void)b;(void)vf;(void)vi; }
+int sm_dataInjection(void *self) STUB("_ZN7android13SensorManager22isDataInjectionEnabledEv");
+int sm_dataInjection(void *self){ (void)self; return 0; }
+
+int seq_inject(void *self, const void *ev) STUB("_ZN7android16SensorEventQueue17injectSensorEventERK12ASensorEvent");
+int seq_inject(void *self, const void *ev){ (void)self;(void)ev; return 0; }
+int seq_flush(void *self) STUB("_ZNK7android16SensorEventQueue5flushEv");
+int seq_flush(void *self){ (void)self; return 0; }
+int seq_disableInt(void *self, int h) STUB("_ZNK7android16SensorEventQueue13disableSensorEi");
+int seq_disableInt(void *self, int h){ (void)self;(void)h; return 0; }
+
+void sen_ctor(void *self, const char *name) STUB("_ZN7android6SensorC1EPKc");
+void sen_ctor(void *self, const char *name){ (void)name; if(self){ volatile unsigned *p=(volatile unsigned*)self; int i; for(i=0;i<8;i++) p[i]=0; } }
+void sen_dtor(void *self) STUB("_ZN7android6SensorD1Ev");
+void sen_dtor(void *self){ (void)self; }
+int sen_version(void *self) STUB("_ZNK7android6Sensor10getVersionEv");
+int sen_version(void *self){ (void)self; return 0; }
+long long sen_maxDelay(void *self) STUB("_ZNK7android6Sensor11getMaxDelayEv");
+long long sen_maxDelay(void *self){ (void)self; return 0; }
+float sen_maxValue(void *self) STUB("_ZNK7android6Sensor11getMaxValueEv");
+float sen_maxValue(void *self){ (void)self; return 0; }
+float sen_power(void *self) STUB("_ZNK7android6Sensor13getPowerUsageEv");
+float sen_power(void *self){ (void)self; return 0; }
+const char *sen_requiredPerm(void *self) STUB("_ZNK7android6Sensor21getRequiredPermissionEv");
+const char *sen_requiredPerm(void *self){ (void)self; return 0; }
+int sen_flags(void *self) STUB("_ZNK7android6Sensor8getFlagsEv");
+int sen_flags(void *self){ (void)self; return 0; }
+int sen_id(void *self) STUB("_ZNK7android6Sensor5getIdEv");
+int sen_id(void *self){ (void)self; return 0; }

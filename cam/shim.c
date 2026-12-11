@@ -35,6 +35,8 @@ void *sm_getSensorList(void *self, void **list) STUB("_ZN7android13SensorManager
 void *sm_getSensorList(void *self, void **list){ (void)self; if(list) *list=0; return 0; }
 void sm_createEventQueue(void **sret, void *self, const void *name, int mode) STUB("_ZN7android13SensorManager16createEventQueueERKNS_7String8Ei");
 void sm_createEventQueue(void **sret, void *self, const void *name, int mode){ (void)self;(void)name;(void)mode; if(sret)*sret=0; }
+void sm_createEventQueueVal(void **sret, void *self, const void *name, int mode) STUB("_ZN7android13SensorManager16createEventQueueENS_7String8Ei");
+void sm_createEventQueueVal(void **sret, void *self, const void *name, int mode){ (void)self;(void)name;(void)mode; if(sret)*sret=0; }
 void *sm_getDefaultSensor(void *self, int type) STUB("_ZN7android13SensorManager16getDefaultSensorEi");
 void *sm_getDefaultSensor(void *self, int type){ (void)self;(void)type; return 0; }
 void *sm_createDirectChannel(void *self, unsigned int a, int b, const void *h) STUB("_ZN7android13SensorManager19createDirectChannelEjiPK13native_handle");

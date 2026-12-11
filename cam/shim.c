@@ -25,6 +25,13 @@ EXPORT unsigned char stat_supervision[4096] __asm__("_ZN7android2os10statistics2
 EXPORT void *sm_string16_ctor(void *self, const void *name) __asm__("_ZN7android13SensorManagerC1ERKNS_8String16E");
 EXPORT void *sm_string16_ctor(void *self, const void *name){ (void)name; if(self){ volatile unsigned *p=(volatile unsigned*)self; int i; for(i=0;i<16;i++) p[i]=0; } return self; }
 
+
+/* full ASensor* override set: keep stats sensor-thread away from libandroid/libutils */
+EXPORT void ASensorManager_destroyEventQueue(void *mgr, int fd){ (void)mgr;(void)fd; }
+EXPORT void *ASensorManager_getInstance(void){ return (void*)0x1; }
+EXPORT void *ASensorManager_getInstanceForPackage(const char *p){ (void)p; return (void*)0x1; }
+EXPORT int ASensorManager_getSensorList(void *mgr, void **list){ (void)mgr; if(list)*list=0; return 0; }
+EXPORT const void *ASensorManager_getDefaultSensor(void *mgr, int type){ (void)mgr;(void)type; return 0; }
 /* override ASensorManager_createEventQueue: stats thread must not enter libandroid */
 EXPORT int ASensorManager_createEventQueue(void *mgr, void *looper, int ident, void *cb, void *data){ (void)mgr;(void)looper;(void)ident;(void)cb;(void)data; return -1; }
 

@@ -25,13 +25,16 @@ EXPORT unsigned char stat_supervision[4096] __asm__("_ZN7android2os10statistics2
 EXPORT void *sm_string16_ctor(void *self, const void *name) __asm__("_ZN7android13SensorManagerC1ERKNS_8String16E");
 EXPORT void *sm_string16_ctor(void *self, const void *name){ (void)name; if(self){ volatile unsigned *p=(volatile unsigned*)self; int i; for(i=0;i<16;i++) p[i]=0; } return self; }
 
+/* override ASensorManager_createEventQueue: stats thread must not enter libandroid */
+EXPORT int ASensorManager_createEventQueue(void *mgr, void *looper, int ident, void *cb, void *data){ (void)mgr;(void)looper;(void)ident;(void)cb;(void)data; return -1; }
+
 /* ===== minimal libsensor ABI stub (so libandroid resolves without importing
    the real vendor libsensor that mixes vndk-sp libutils and aborts) ===== */
 #define STUB(name) __asm__(name)
 void *sm_getSensorList(void *self, void **list) STUB("_ZN7android13SensorManager13getSensorListEPPKPKNS_6SensorE");
 void *sm_getSensorList(void *self, void **list){ (void)self; if(list) *list=0; return 0; }
-void *sm_createEventQueue(void *self, unsigned long n, int len, int mode) STUB("_ZN7android13SensorManager16createEventQueueENS_7String8Ei");
-void *sm_createEventQueue(void *self, unsigned long n, int len, int mode){ (void)self;(void)n;(void)len;(void)mode; return 0; }
+void sm_createEventQueue(void **sret, void *self, const void *name, int mode) STUB("_ZN7android13SensorManager16createEventQueueERKNS_7String8Ei");
+void sm_createEventQueue(void **sret, void *self, const void *name, int mode){ (void)self;(void)name;(void)mode; if(sret)*sret=0; }
 void *sm_getDefaultSensor(void *self, int type) STUB("_ZN7android13SensorManager16getDefaultSensorEi");
 void *sm_getDefaultSensor(void *self, int type){ (void)self;(void)type; return 0; }
 void *sm_createDirectChannel(void *self, unsigned int a, int b, const void *h) STUB("_ZN7android13SensorManager19createDirectChannelEjiPK13native_handle");

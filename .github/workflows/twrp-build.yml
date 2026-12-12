@@ -47,6 +47,11 @@ jobs:
           echo "$HOME/bin" >> "$GITHUB_PATH"
           java -version || true
 
+      - name: "compat: libtinfo.so.5 symlink (old clang on new ubuntu)"
+        run: |
+          sudo ln -sf /lib/x86_64-linux-gnu/libtinfo.so.6 /usr/lib/x86_64-linux-gnu/libtinfo.so.5 || true
+          ldconfig || true
+
       - name: Sync TWRP sources
         id: sync
         env:

@@ -28,7 +28,8 @@ jobs:
       - name: Toolchain
         run: |
           set -euxo pipefail
-          git clone --depth 1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-eabi-4.8 tc
+          git clone --depth 1 https://github.com/DirtyUnicorns/android-prebuilts-gcc-linux-x86-arm-arm-eabi-4.9 tc || git clone --depth 1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-eabi-4.8 tc
+          ls tc/bin | head -3
           ./tc/bin/arm-eabi-gcc --version | head -2
 
       - name: Build zImage

@@ -70,6 +70,13 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/device/wingtech/$DD/." "$R/device/wingtech/$DD/"
           ls -la "$R/device/wingtech/$DD"
 
+      - name: Prepare tree (drop libresetprop)
+        run: |
+          set -euxo pipefail
+          M="$GITHUB_WORKSPACE/trees/bootable/recovery/Android.mk"
+          sed -i '/libresetprop/d; /magisk-prebuilt/d' "$M"
+          grep -n 'libresetprop' "$M" || true
+
       - name: Build TWRP
         run: |
           set -uo pipefail

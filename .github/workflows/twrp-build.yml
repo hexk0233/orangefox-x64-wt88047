@@ -1,0 +1,94 @@
+name: Build TWRP (wt86621_32)
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'twrp minimal manifest branch'
+        required: true
+        default: 'twrp-9.0'
+      device_name:
+        description: 'lunch product'
+        required: true
+        default: 'omni_wt86621_32'
+      target:
+        description: 'make target'
+        required: true
+        default: 'recoveryimage'
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        uses: rokibhasansagar/slimhub_actions@main
+
+      - name: Build environment
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          set -e
+          sudo apt-get update
+          sudo apt-get install -y git curl ccache python3 rsync zip openjdk-8-jdk
+          sudo apt-get install -y python2 python2.7 || true
+          sudo ln -sf /usr/bin/python2.7 /usr/local/bin/python
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          if ! command -v repo >/dev/null; then
+            mkdir -p "$HOME/bin"
+            git clone --depth=1 https://gerrit.googlesource.com/git-repo "$HOME/bin/git-repo-dir"
+            ln -sf "$HOME/bin/git-repo-dir/repo" "$HOME/bin/repo"
+          fi
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+          java -version || true
+
+      - name: Sync TWRP sources
+        id: sync
+        env:
+          B: ${{ inputs.branch }}
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/bin:$PATH"
+          mkdir -p "$GITHUB_WORKSPACE/trees"
+          cd "$GITHUB_WORKSPACE/trees"
+          repo init -u https://github.com/minimal-manifest-twrp/platform_manifest_twrp_lineageos.git -b "$B" --depth=1
+          repo sync -c -j"$(nproc --all)" --force-sync --no-clone-bundle --no-tags --depth=1
+          test -f build/envsetup.sh
+          du -sh .
+
+      - name: Install device tree
+        run: |
+          set -euxo pipefail
+          R="$GITHUB_WORKSPACE/trees"
+          DD="$(echo "${{ inputs.device_name }}" | sed "s/^omni_//")"
+          mkdir -p "$R/device/wingtech/$DD"
+          cp -a "$GITHUB_WORKSPACE/device/wingtech/$DD/." "$R/device/wingtech/$DD/"
+          ls -la "$R/device/wingtech/$DD"
+
+      - name: Build TWRP
+        run: |
+          set -uo pipefail
+          cd "$GITHUB_WORKSPACE/trees"
+          export ALLOW_MISSING_DEPENDENCIES=true
+          export LC_ALL=C
+          set +u
+          source build/envsetup.sh
+          lunch '${{ inputs.device_name }}-eng'
+          { mka '${{ inputs.target }}' -j"$(nproc --all)"; echo "MAKE_EXIT=$?"; } 2>&1 | tee build.log
+          ls -la out/target/product/*/ || true
+
+      - name: Upload recovery
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.device_name }}-recovery
+          path: |
+            ${{ github.workspace }}/trees/build.log
+            ${{ github.workspace }}/trees/out/target/product/*/recovery.img
+            ${{ github.workspace }}/trees/out/target/product/*/*.zip
+          if-no-files-found: warn

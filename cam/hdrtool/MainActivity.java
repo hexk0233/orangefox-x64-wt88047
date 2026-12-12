@@ -43,6 +43,8 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback, Ca
             try { p.set("auto-hdr-enable", "enable"); set = "ok"; }
             catch (Throwable t) { set = "fail:" + t.getClass().getSimpleName(); }
             try { p.set("hdr-need-1x", "false"); } catch (Throwable t) {}
+            try { p.setPictureSize(3264, 2448); } catch (Throwable t) {}
+            try { p.setJpegQuality(95); } catch (Throwable t) {}
             try { cam.setParameters(p); out("hdr_apply.txt", "setParameters ok, auto-hdr=" + set); }
             catch (Throwable t) {
                 out("hdr_apply.txt", "setParameters threw " + t + "\nstep=" + set);

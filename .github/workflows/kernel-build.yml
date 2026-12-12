@@ -46,16 +46,14 @@ jobs:
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
-          D="pub/kernel-${{ github.run_id }}"
-          mkdir -p "$D"
-          cp kernel/arch/arm/boot/zImage "$D/" || true
-          cp kernel/arch/arm/boot/dts/qcom/*.dtb "$D/" || true
-          cp kernel.log "$D/" || true
-          [ -s "$D/zImage" ] || echo "NO_ZIMAGE" > "$D/NOTE.txt"
-          ls -la "$D" || true
+          cp kernel/arch/arm/boot/zImage zImage || true
+          cp kernel/arch/arm/boot/dts/qcom/*.dtb . 2>/dev/null || true
+          cp kernel.log kernel.log 2>/dev/null || true
+          [ -s zImage ] || echo "NO_ZIMAGE" > NOTE.txt
           git config user.email ci@local
           git config user.name ci
-          git checkout -B pub
-          git add "$D"
+          git checkout -B "kpub-${{ github.run_id }}"
+          git add zImage NOTE.txt kernel.log
+          for f in *.dtb; do [ -f "$f" ] && git add "$f"; done
           git commit -m "kernel ${{ github.run_id }}" || exit 0
-          git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pub
+          git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "kpub-${{ github.run_id }}"

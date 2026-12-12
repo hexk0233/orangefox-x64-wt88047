@@ -257,15 +257,13 @@ jobs:
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
-          mkdir -p "pub/${{ github.run_id }}"
-          cp -v trees/out/target/product/*/ramdisk-recovery.img "pub/${{ github.run_id }}/ramdisk-recovery.img" || exit 0
+          cp -v trees/out/target/product/*/ramdisk-recovery.img ramdisk-recovery.img || exit 0
           git config user.email ci@local
           git config user.name ci
-          git checkout -B pub
-          git add "pub/${{ github.run_id }}"
+          git checkout -B "pub-${{ github.run_id }}"
+          git add ramdisk-recovery.img
           git commit -m "pub ${{ github.run_id }}" || exit 0
-          git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pub
-
+          git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "pub-${{ github.run_id }}"
       - name: Upload recovery
         if: always()
         uses: actions/upload-artifact@v4

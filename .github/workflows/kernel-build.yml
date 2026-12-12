@@ -71,7 +71,7 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/pubout
           cp kernel/arch/arm/boot/zImage /tmp/pubout/ 2>/dev/null || true
-          cp kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dtb /tmp/pubout/ 2>/dev/null || true
+          find kernel/arch/arm/boot/dts -maxdepth 2 -name 'msm8916-wt86621*.dtb' -exec cp {} /tmp/pubout/ \; 2>/dev/null || true
           cp kernel.log /tmp/pubout/ 2>/dev/null || true
           [ -n "$(ls -A /tmp/pubout 2>/dev/null)" ] || echo NO_OUTPUT > /tmp/pubout/NOTE.txt
           D="$(mktemp -d)"

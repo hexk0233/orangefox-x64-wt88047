@@ -1,0 +1,60 @@
+name: Kernel build (wt86621)
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'affggh kernel branch'
+        default: 'lineage-17.1'
+      defconfig:
+        description: 'defconfig name (no path)'
+        default: 'lineageos_wt86621_defconfig'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone kernel
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 -b "${{ inputs.branch }}" https://github.com/affggh/android_kernel_wingtech_msm8916 kernel
+          git -C kernel log --oneline -3
+
+      - name: Toolchain
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-eabi-4.8 tc
+          ./tc/bin/arm-eabi-gcc --version | head -2
+
+      - name: Build zImage
+        run: |
+          set -o pipefail
+          cd kernel
+          export ARCH=arm CROSS_COMPILE="$GITHUB_WORKSPACE/tc/bin/arm-eabi-"
+          make "${{ inputs.defconfig }}" -j"$(nproc --all)" 2>&1 | tail -3
+          { make -j"$(nproc --all)" zImage; echo "MAKE_EXIT=$?"; } 2>&1 | tee ../kernel.log | tail -25
+          ls -la arch/arm/boot/zImage arch/arm/boot/dts/qcom/*.dtb 2>/dev/null | head -20 || true
+
+      - name: Publish to pub branch
+        if: always()
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          D="pub/kernel-${{ github.run_id }}"
+          mkdir -p "$D"
+          cp kernel/arch/arm/boot/zImage "$D/" || true
+          cp kernel/arch/arm/boot/dts/qcom/*.dtb "$D/" || true
+          cp kernel.log "$D/" || true
+          [ -s "$D/zImage" ] || echo "NO_ZIMAGE" > "$D/NOTE.txt"
+          ls -la "$D" || true
+          git config user.email ci@local
+          git config user.name ci
+          git checkout -B pub
+          git add "$D"
+          git commit -m "kernel ${{ github.run_id }}" || exit 0
+          git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pub

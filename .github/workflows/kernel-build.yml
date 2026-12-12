@@ -37,8 +37,9 @@ jobs:
           set -o pipefail
           cd kernel
           export ARCH=arm CROSS_COMPILE="$GITHUB_WORKSPACE/tc/bin/arm-eabi-"
+          sed -i "s/-Wno-sign-compare/-Wno-sign-compare -fcommon/" scripts/dtc/Makefile || true
           make "${{ inputs.defconfig }}" -j"$(nproc --all)" 2>&1 | tail -3
-          { make -j"$(nproc --all)" zImage; echo "MAKE_EXIT=$?"; } 2>&1 | tee ../kernel.log | tail -25
+          { make -j"$(nproc --all)" CC="$CROSS_COMPILE"gcc HOSTCFLAGS="-Wall -O2 -fomit-frame-pointer -fcommon" zImage; echo "MAKE_EXIT=$?"; } 2>&1 | tee ../kernel.log | tail -25
           ls -la arch/arm/boot/zImage arch/arm/boot/dts/qcom/*.dtb 2>/dev/null | head -20 || true
 
       - name: Publish to pub branch

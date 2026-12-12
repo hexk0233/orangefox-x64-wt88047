@@ -58,16 +58,17 @@ jobs:
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
-          cp kernel/arch/arm/boot/zImage zImage || true
-          cp dt.img dt.img 2>/dev/null || true
-          cp kernel/arch/arm/boot/dts/qcom/*.dtb . 2>/dev/null || true
-          cp kernel.log kernel.log 2>/dev/null || true
-          [ -s zImage ] || echo NO_ZIMAGE > NOTE.txt
+          mkdir -p /tmp/pubout
+          cp kernel/arch/arm/boot/zImage /tmp/pubout/ 2>/dev/null || true
+          cp dt.img /tmp/pubout/ 2>/dev/null || true
+          cp kernel/arch/arm/boot/dts/qcom/*.dtb /tmp/pubout/ 2>/dev/null || true
+          cp kernel.log /tmp/pubout/ 2>/dev/null || true
+          [ -s /tmp/pubout/zImage ] || echo NO_ZIMAGE > /tmp/pubout/NOTE.txt
           git config user.email ci@local
           git config user.name ci
-          git checkout -B "kpub-${{ github.run_id }}"
-          git add zImage kernel.log
-          [ -f NOTE.txt ] && git add NOTE.txt || true
-          for f in *.dtb dt.img; do [ -f "$f" ] && git add "$f"; done
+          git checkout --orphan "kpub-${{ github.run_id }}"
+          git rm -rf . >/dev/null 2>&1 || true
+          cp /tmp/pubout/* . 2>/dev/null || true
+          git add -A
           git commit -m "kernel ${{ github.run_id }}" || exit 0
           git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "kpub-${{ github.run_id }}"

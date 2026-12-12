@@ -5,7 +5,7 @@
 /data	ext4	/dev/block/platform/soc.0/7824900.sdhci/by-name/userdata	flags=display="Data";wipeingui;wipeduringfactoryreset
 /persist	ext4	/dev/block/platform/soc.0/7824900.sdhci/by-name/persist	flags=display="Persist";backup=1
 /config	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/config	flags=display="Config";backup=1
-/misc	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/misc
+/misc	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/misc flags=Can_Flash_Img
 /boot	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/boot
 /recovery	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/recovery	flags=display="Recovery";backup=1
 /firmware	vfat	/dev/block/platform/soc.0/7824900.sdhci/by-name/modem	flags=display="Firmware";backup=1;fsflags=ro

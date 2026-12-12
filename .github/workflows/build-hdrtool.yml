@@ -21,7 +21,7 @@ jobs:
           ls -l $BT/aapt $BT/d8 $JAR
           mkdir -p build/classes
           javac -source 8 -target 8 -bootclasspath $JAR -d build/classes cam/hdrtool/MainActivity.java
-          $BT/d8 --min-api 21 --lib $JAR --output build build/classes/com/dsh/hdrtool/MainActivity.class
+          $BT/d8 --min-api 21 --lib $JAR --output build build/classes/com/dsh/hdrtool
           $BT/aapt package -f -M cam/hdrtool/AndroidManifest.xml -I $JAR -F build/hdrtool-unsigned.apk
           (cd build && zip -q -j hdrtool-unsigned.apk classes.dex)
           keytool -genkeypair -keystore build/ks.jks -storepass android -keypass android -alias k -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=dsh"

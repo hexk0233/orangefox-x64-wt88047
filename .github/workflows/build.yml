@@ -25,7 +25,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 240
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -251,6 +251,20 @@ jobs:
           mkdir -p /tmp/out
           cp -v "$HOME/kout/arch/arm64/boot/Image.gz" /tmp/out/Image.gz 2>/dev/null || true
           cp -v "$GITHUB_WORKSPACE"/trees/device/wingtech/*/prebuilt/dt.img /tmp/out/dtb-qcdt.img 2>/dev/null || true
+
+      - name: Publish ramdisk to repo (fast CDN)
+        if: always()
+        run: |
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p "pub/${{ github.run_id }}"
+          cp -v trees/out/target/product/*/ramdisk-recovery.img "pub/${{ github.run_id }}/ramdisk-recovery.img" || exit 0
+          git config user.email ci@local
+          git config user.name ci
+          git checkout -B pub
+          git add "pub/${{ github.run_id }}"
+          git commit -m "pub ${{ github.run_id }}" || exit 0
+          git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" pub
 
       - name: Upload recovery
         if: always()

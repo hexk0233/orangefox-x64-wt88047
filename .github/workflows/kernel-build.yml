@@ -34,29 +34,37 @@ jobs:
           ls tc/bin | head -3
           ./tc/bin/arm-eabi-gcc --version | head -2
 
-      - name: Build zImage
+      - name: Build zImage and dt.img
         run: |
           set -o pipefail
           cd kernel
-          export ARCH=arm CROSS_COMPILE="$GITHUB_WORKSPACE/tc/bin/arm-eabi-"
-          sed -i "s/-Wno-sign-compare/-Wno-sign-compare -fcommon/" scripts/dtc/Makefile || true
+          export ARCH=arm
+          export CROSS_COMPILE="$GITHUB_WORKSPACE/tc/bin/arm-eabi-"
+          sed -i 's/-Wno-sign-compare/-Wno-sign-compare -fcommon/' scripts/dtc/Makefile || true
           make "${{ inputs.defconfig }}" -j"$(nproc --all)" 2>&1 | tail -3
-          { make -j"$(nproc --all)" CC="$CROSS_COMPILE"gcc HOSTCFLAGS="-Wall -O2 -fomit-frame-pointer -fcommon" zImage; echo "MAKE_EXIT=$?"; } 2>&1 | tee ../kernel.log | tail -25
-          ls -la arch/arm/boot/zImage arch/arm/boot/dts/qcom/*.dtb 2>/dev/null | head -20 || true
-
+          { make -j"$(nproc --all)" CC="${CROSS_COMPILE}gcc" HOSTCFLAGS="-Wall -O2 -fomit-frame-pointer -fcommon" zImage; echo "MAKE_EXIT=$?"; } 2>&1 | tee ../kernel.log | tail -25
+          { make -j"$(nproc --all)" CC="${CROSS_COMPILE}gcc" HOSTCFLAGS="-Wall -O2 -fomit-frame-pointer -fcommon" dtbs; } 2>&1 | tail -10
+          cd "$GITHUB_WORKSPACE"
+          git clone --depth 1 -b cm-14.1 https://github.com/LineageOS/android_device_qcom_common qcc
+          sed -i '0,/version_override = 0;/s//version_override = 3;/' qcc/dtbtool/dtbtool.c || true
+          gcc -O2 -o qcc/dtbtool/dtbtool qcc/dtbtool/dtbtool.c
+          ./qcc/dtbtool/dtbtool -o dt.img -p "$GITHUB_WORKSPACE/kernel/scripts/dtc/dtc" -s 2048 "$GITHUB_WORKSPACE/kernel/arch/arm/boot/dts/qcom" || true
+          ls -la dt.img kernel/arch/arm/boot/zImage kernel/arch/arm/boot/dts/qcom/*.dtb 2>/dev/null | head
       - name: Publish to pub branch
         if: always()
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
           cp kernel/arch/arm/boot/zImage zImage || true
+          cp dt.img dt.img 2>/dev/null || true
           cp kernel/arch/arm/boot/dts/qcom/*.dtb . 2>/dev/null || true
           cp kernel.log kernel.log 2>/dev/null || true
-          [ -s zImage ] || echo "NO_ZIMAGE" > NOTE.txt
+          [ -s zImage ] || echo NO_ZIMAGE > NOTE.txt
           git config user.email ci@local
           git config user.name ci
           git checkout -B "kpub-${{ github.run_id }}"
-          git add zImage NOTE.txt kernel.log
-          for f in *.dtb; do [ -f "$f" ] && git add "$f"; done
+          git add zImage kernel.log
+          [ -f NOTE.txt ] && git add NOTE.txt || true
+          for f in *.dtb dt.img; do [ -f "$f" ] && git add "$f"; done
           git commit -m "kernel ${{ github.run_id }}" || exit 0
           git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "kpub-${{ github.run_id }}"

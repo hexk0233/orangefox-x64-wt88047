@@ -53,22 +53,18 @@ jobs:
           ls -la outdtb || true
           ./qcc/dtbtool/dtbtool -o dt.img -p "$GITHUB_WORKSPACE/kernel/scripts/dtc/dtc" -s 2048 outdtb || true
           ls -la dt.img kernel/arch/arm/boot/zImage 2>/dev/null | head || true
-      - name: Publish to pub branch
+      - name: Publish kernel to pub branch
         if: always()
         run: |
           set -euo pipefail
-          cd "$GITHUB_WORKSPACE"
           mkdir -p /tmp/pubout
-          cp kernel/arch/arm/boot/zImage /tmp/pubout/ 2>/dev/null || true
-          cp dt.img /tmp/pubout/ 2>/dev/null || true
-          cp kernel/arch/arm/boot/dts/*.dtb kernel/arch/arm/boot/dts/qcom/*.dtb /tmp/pubout/ 2>/dev/null || true
-          cp kernel.log /tmp/pubout/ 2>/dev/null || true
-          [ -s /tmp/pubout/zImage ] || echo NO_ZIMAGE > /tmp/pubout/NOTE.txt
-          git config user.email ci@local
-          git config user.name ci
-          git checkout --orphan "kpub-${{ github.run_id }}"
-          git rm -rf . >/dev/null 2>&1 || true
-          cp /tmp/pubout/* . 2>/dev/null || true
-          git add -A
-          git commit -m "kernel ${{ github.run_id }}" || exit 0
-          git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "kpub-${{ github.run_id }}"
+          cp trees/out/target/product/*/ramdisk-recovery.img /tmp/pubout/ 2>/dev/null || true
+          [ -n "$(ls -A /tmp/pubout 2>/dev/null)" ] || echo NO_RAMDISK > /tmp/pubout/NOTE.txt
+          D="$(mktemp -d)"
+          git -C "$D" init -q
+          git -C "$D" config user.email ci@local
+          git -C "$D" config user.name ci
+          cp -a /tmp/pubout/. "$D"/
+          git -C "$D" add -A
+          git -C "$D" commit -qm "pub ${{ github.run_id }}"
+          git -C "$D" push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "HEAD:refs/heads/pub-${{ github.run_id }}"

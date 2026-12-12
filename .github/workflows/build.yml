@@ -256,18 +256,17 @@ jobs:
         if: always()
         run: |
           set -euo pipefail
-          cd "$GITHUB_WORKSPACE"
           mkdir -p /tmp/pubout
           cp trees/out/target/product/*/ramdisk-recovery.img /tmp/pubout/ 2>/dev/null || true
-          git config user.email ci@local
-          git config user.name ci
-          git checkout --orphan "pub-${{ github.run_id }}"
-          git rm -rf . >/dev/null 2>&1 || true
-          cp /tmp/pubout/* . 2>/dev/null || true
-          [ -f ramdisk-recovery.img ] || { echo NO_RAMDISK > NOTE.txt; }
-          git add -A
-          git commit -m "pub ${{ github.run_id }}" || exit 0
-          git push "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "pub-${{ github.run_id }}"
+          [ -n "$(ls -A /tmp/pubout 2>/dev/null)" ] || echo NO_RAMDISK > /tmp/pubout/NOTE.txt
+          D="$(mktemp -d)"
+          git -C "$D" init -q
+          git -C "$D" config user.email ci@local
+          git -C "$D" config user.name ci
+          cp -a /tmp/pubout/. "$D"/
+          git -C "$D" add -A
+          git -C "$D" commit -qm "pub ${{ github.run_id }}"
+          git -C "$D" push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "HEAD:refs/heads/pub-${{ github.run_id }}"
       - name: Upload recovery
         if: always()
         uses: actions/upload-artifact@v4

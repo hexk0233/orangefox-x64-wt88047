@@ -61,7 +61,7 @@ jobs:
           mkdir -p /tmp/pubout
           cp kernel/arch/arm/boot/zImage /tmp/pubout/ 2>/dev/null || true
           cp dt.img /tmp/pubout/ 2>/dev/null || true
-          cp kernel/arch/arm/boot/dts/qcom/*.dtb /tmp/pubout/ 2>/dev/null || true
+          cp kernel/arch/arm/boot/dts/*.dtb kernel/arch/arm/boot/dts/qcom/*.dtb /tmp/pubout/ 2>/dev/null || true
           cp kernel.log /tmp/pubout/ 2>/dev/null || true
           [ -s /tmp/pubout/zImage ] || echo NO_ZIMAGE > /tmp/pubout/NOTE.txt
           git config user.email ci@local

@@ -9,6 +9,9 @@ on:
       defconfig:
         description: 'defconfig name (no path)'
         default: 'lineageos_wt86621_defconfig'
+      battery_profile:
+        description: 'battery profile: qrd (2000mAh, stock dt) | wingtech (3000mAh)'
+        default: 'qrd'
 
 permissions:
   contents: write
@@ -24,8 +27,14 @@ jobs:
           set -euxo pipefail
           git clone --depth 1 -b "${{ inputs.branch }}" https://github.com/affggh/android_kernel_wingtech_msm8916 kernel
           git -C kernel log --oneline -3
-          # A1 battery profile: stock uses qrd-skuh 2000mah, not wingtech 3000mah
-          sed -i 's|wt86621/batterydata-wingtech-4v35-3000mah.dtsi|batterydata-qrd-skuh-4v35-2000mah.dtsi|' kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts
+          # A1 battery profile: stock dt uses qrd-skuh 2000mah; wingtech=3000mah variant
+          if [ "${{ inputs.battery_profile }}" = "wingtech" ]; then
+            sed -i 's|batterydata-qrd-skuh-4v35-2000mah.dtsi|wt86621/batterydata-wingtech-4v35-3000mah.dtsi|' kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts
+          else
+            sed -i 's|wt86621/batterydata-wingtech-4v35-3000mah.dtsi|batterydata-qrd-skuh-4v35-2000mah.dtsi|' kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts
+          fi
+          # f2fs needs xattr/ACL for Android SELinux labels
+          printf 'CONFIG_F2FS_FS_XATTR=y\nCONFIG_F2FS_FS_POSIX_ACL=y\nCONFIG_F2FS_CHECK_FS=y\n' >> kernel/arch/arm/configs/lineageos_wt86621_defconfig
           grep -n "battery-data" kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts | head -3
 
       - name: Toolchain

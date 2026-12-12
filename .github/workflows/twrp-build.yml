@@ -80,7 +80,8 @@ jobs:
           set -euxo pipefail
           M="$GITHUB_WORKSPACE/trees/bootable/recovery/Android.mk"
           sed -i '/libresetprop/d; /magisk-prebuilt/d' "$M"
-          grep -n 'libresetprop' "$M" || true
+          grep -rl "TW_INCLUDE_LIBRESETPROP" bootable/recovery | xargs -r sed -i 's/-DTW_INCLUDE_LIBRESETPROP//g' || true
+          grep -n 'resetprop' "$M" || true
 
       - name: Build TWRP
         run: |

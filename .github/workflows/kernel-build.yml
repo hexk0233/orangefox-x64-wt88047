@@ -48,8 +48,11 @@ jobs:
           git clone --depth 1 -b cm-14.1 https://github.com/LineageOS/android_device_qcom_common qcc
           sed -i '0,/version_override = 0;/s//version_override = 3;/' qcc/dtbtool/dtbtool.c || true
           gcc -O2 -o qcc/dtbtool/dtbtool qcc/dtbtool/dtbtool.c
-          ./qcc/dtbtool/dtbtool -o dt.img -p "$GITHUB_WORKSPACE/kernel/scripts/dtc/dtc" -s 2048 "$GITHUB_WORKSPACE/kernel/arch/arm/boot/dts/qcom" || true
-          ls -la dt.img kernel/arch/arm/boot/zImage kernel/arch/arm/boot/dts/qcom/*.dtb 2>/dev/null | head
+          mkdir -p outdtb
+          find kernel/arch/arm/boot/dts -maxdepth 2 -name "msm8916-wt86621*.dtb" -exec cp {} outdtb/ \;
+          ls -la outdtb || true
+          ./qcc/dtbtool/dtbtool -o dt.img -p "$GITHUB_WORKSPACE/kernel/scripts/dtc/dtc" -s 2048 outdtb || true
+          ls -la dt.img kernel/arch/arm/boot/zImage 2>/dev/null | head || true
       - name: Publish to pub branch
         if: always()
         run: |

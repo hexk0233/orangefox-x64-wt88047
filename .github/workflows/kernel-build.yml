@@ -42,6 +42,10 @@ jobs:
           # 60s 无人打开 /dev/qpnp-vm-bms 时驱动切电压 SOC，但缓存值未算->0%；改为切换时立刻算一次并重排程 monitor_soc_work（REC-ONLY）
           sed -i '/static void voltage_soc_timeout_work/,/^}/ s|chip->dt.cfg_use_voltage_soc = true;|chip->dt.cfg_use_voltage_soc = true; calculate_soc_from_voltage(chip); schedule_delayed_work(\&chip->monitor_soc_work, 0);|' kernel/drivers/power/qpnp-vm-bms.c
           grep -n "calculate_soc_from_voltage(chip); schedule_delayed_work" kernel/drivers/power/qpnp-vm-bms.c
+          # v3: 线性电压映射会让电量突然跳水（range=max-volt 4350mV - vcutoff 线性）；改用 OCV LUT 曲线（REC-ONLY）
+          sed -i '/^static int calculate_soc_from_voltage(/i static int lookup_soc_ocv(struct qpnp_bms_chip *chip, int ocv_uv, int batt_temp);' kernel/drivers/power/qpnp-vm-bms.c
+          sed -i 's|voltage_based_soc = voltage_remaining_uv \* 100 / voltage_range_uv;|voltage_based_soc = lookup_soc_ocv(chip, vbat_uv, 250);|' kernel/drivers/power/qpnp-vm-bms.c
+          grep -n "lookup_soc_ocv(chip, vbat_uv" kernel/drivers/power/qpnp-vm-bms.c
           # stock dt overrides these in device dtsi; affggh dts left defaults (4.2V / limit 100)
           cat >> kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts <<'DTS'
           &pm8916_bms {

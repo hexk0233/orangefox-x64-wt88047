@@ -46,6 +46,9 @@ jobs:
           sed -i '/^static int calculate_soc_from_voltage(/i static int lookup_soc_ocv(struct qpnp_bms_chip *chip, int ocv_uv, int batt_temp);' kernel/drivers/power/qpnp-vm-bms.c
           sed -i 's|voltage_based_soc = voltage_remaining_uv \* 100 / voltage_range_uv;|voltage_based_soc = lookup_soc_ocv(chip, vbat_uv, 250);|' kernel/drivers/power/qpnp-vm-bms.c
           grep -n "lookup_soc_ocv(chip, vbat_uv" kernel/drivers/power/qpnp-vm-bms.c
+          sed -i 's|pr_debug("vbat used = %duv\\n", vbat_uv);|pr_info("vbat used = %duv\\n", vbat_uv);|' kernel/drivers/power/qpnp-vm-bms.c
+          sed -i 's|pr_debug("Calculated voltage based soc=%d\\n", voltage_based_soc);|pr_info("Calculated voltage based soc=%d\\n", voltage_based_soc);|' kernel/drivers/power/qpnp-vm-bms.c
+          grep -n "pr_info(\"vbat used" kernel/drivers/power/qpnp-vm-bms.c
           # stock dt overrides these in device dtsi; affggh dts left defaults (4.2V / limit 100)
           cat >> kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts <<'DTS'
           &pm8916_bms {

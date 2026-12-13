@@ -36,6 +36,11 @@ jobs:
           # f2fs needs xattr/ACL for Android SELinux labels
           printf 'CONFIG_F2FS_FS_XATTR=y\nCONFIG_F2FS_FS_POSIX_ACL=y\nCONFIG_F2FS_CHECK_FS=y\n' >> kernel/arch/arm/configs/lineageos_wt86621_defconfig
           grep -n "battery-data" kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts | head -3
+          # recovery: nobody opens /dev/qpnp-vm-bms -> after 60s driver flips to voltage SOC
+          # whose cached value stays 0 (prev_voltage_based_soc never computed) -> UI shows 0%.
+          # Keep OCV-based SOC instead of switching.
+          sed -i '/static void voltage_soc_timeout_work/,/^}/ s/chip->dt.cfg_use_voltage_soc = true;/pr_warn("keep OCV soc (recovery); voltage-soc switch disabled\\n");/' kernel/drivers/power/qpnp-vm-bms.c
+          grep -n "keep OCV soc" kernel/drivers/power/qpnp-vm-bms.c
           # stock dt overrides these in device dtsi; affggh dts left defaults (4.2V / limit 100)
           cat >> kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts <<'DTS'
           &pm8916_bms {

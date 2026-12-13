@@ -39,8 +39,9 @@ jobs:
           # recovery: nobody opens /dev/qpnp-vm-bms -> after 60s driver flips to voltage SOC
           # whose cached value stays 0 (prev_voltage_based_soc never computed) -> UI shows 0%.
           # Keep OCV-based SOC instead of switching.
-          sed -i '/static void voltage_soc_timeout_work/,/^}/ s/chip->dt.cfg_use_voltage_soc = true;/pr_warn("keep OCV soc (recovery); voltage-soc switch disabled\\n");/' kernel/drivers/power/qpnp-vm-bms.c
-          grep -n "keep OCV soc" kernel/drivers/power/qpnp-vm-bms.c
+          # 60s 无人打开 /dev/qpnp-vm-bms 时驱动切电压 SOC，但缓存值未算->0%；改为切换时立刻算一次并重排程 monitor_soc_work（REC-ONLY）
+          sed -i '/static void voltage_soc_timeout_work/,/^}/ s|chip->dt.cfg_use_voltage_soc = true;|chip->dt.cfg_use_voltage_soc = true; calculate_soc_from_voltage(chip); schedule_delayed_work(\&chip->monitor_soc_work, 0);|' kernel/drivers/power/qpnp-vm-bms.c
+          grep -n "calculate_soc_from_voltage(chip); schedule_delayed_work" kernel/drivers/power/qpnp-vm-bms.c
           # stock dt overrides these in device dtsi; affggh dts left defaults (4.2V / limit 100)
           cat >> kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts <<'DTS'
           &pm8916_bms {

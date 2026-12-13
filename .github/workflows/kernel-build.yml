@@ -43,9 +43,9 @@ jobs:
           sed -i '/static void voltage_soc_timeout_work/,/^}/ s|chip->dt.cfg_use_voltage_soc = true;|chip->dt.cfg_use_voltage_soc = true; calculate_soc_from_voltage(chip); schedule_delayed_work(\&chip->monitor_soc_work, 0);|' kernel/drivers/power/qpnp-vm-bms.c
           grep -n "calculate_soc_from_voltage(chip); schedule_delayed_work" kernel/drivers/power/qpnp-vm-bms.c
           # v4: 原厂线性公式 + 低通滤波 + 限速（REC-ONLY，避免掉电跳变）
-          sed -i '/voltage_range_uv = chip->dt.cfg_max_voltage_uv -/{s|voltage_range_uv = chip->dt.cfg_max_voltage_uv -|static int filt_uv;\n\tif (!filt_uv) filt_uv = chip->last_ocv_uv;\n\tfilt_uv = (filt_uv * 15 + vbat_uv) / 16;\n\tvbat_uv = filt_uv;\n\tvoltage_range_uv = chip->dt.cfg_max_voltage_uv -|}' kernel/drivers/power/qpnp-vm-bms.c
-          sed -i '/if (chip->prev_voltage_based_soc != voltage_based_soc/{i\	if (chip->prev_voltage_based_soc >= 0) {\n\t\tif (voltage_based_soc > chip->prev_voltage_based_soc + 2)\n\t\t\tvoltage_based_soc = chip->prev_voltage_based_soc + 2;\n\t\tif (voltage_based_soc < chip->prev_voltage_based_soc - 2)\n\t\t\tvoltage_based_soc = chip->prev_voltage_based_soc - 2;\n\t}\n}' kernel/drivers/power/qpnp-vm-bms.c
-          grep -n "filt_uv" kernel/drivers/power/qpnp-vm-bms.c | head -3
+          sed -i 's|voltage_remaining_uv = vbat_uv - chip->dt.cfg_v_cutoff_uv;|chip->voltage_soc_uv = chip->voltage_soc_uv > 0 ? (chip->voltage_soc_uv * 15 + vbat_uv) / 16 : chip->last_ocv_uv; vbat_uv = chip->voltage_soc_uv; voltage_remaining_uv = vbat_uv - chip->dt.cfg_v_cutoff_uv;|' kernel/drivers/power/qpnp-vm-bms.c
+          sed -i 's|voltage_based_soc = voltage_remaining_uv \* 100 / voltage_range_uv;|voltage_based_soc = voltage_remaining_uv * 100 / voltage_range_uv; if (chip->prev_voltage_based_soc > 0) { if (voltage_based_soc > chip->prev_voltage_based_soc + 2) voltage_based_soc = chip->prev_voltage_based_soc + 2; if (voltage_based_soc < chip->prev_voltage_based_soc - 2) voltage_based_soc = chip->prev_voltage_based_soc - 2; }|' kernel/drivers/power/qpnp-vm-bms.c
+          grep -n "voltage_soc_uv = chip->voltage_soc_uv" kernel/drivers/power/qpnp-vm-bms.c | head -3
           # stock dt overrides these in device dtsi; affggh dts left defaults (4.2V / limit 100)
           cat >> kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts <<'DTS'
           &pm8916_bms {

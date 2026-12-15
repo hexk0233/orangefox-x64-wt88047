@@ -65,7 +65,7 @@ jobs:
           };
           DTS
           # 4) f2fs xattr/ACL for Android labels (needed by LOS15 /data)
-          printf 'CONFIG_F2FS_FS_XATTR=y\nCONFIG_F2FS_FS_POSIX_ACL=y\nCONFIG_F2FS_CHECK_FS=y\n' >> kernel/arch/arm/configs/lineageos_wt86621_defconfig
+          printf 'CONFIG_F2FS_FS_XATTR=y\nCONFIG_F2FS_FS_POSIX_ACL=y\nCONFIG_F2FS_CHECK_FS=y\nCONFIG_SECURITY_SELINUX_BOOTPARAM=y\n' >> kernel/arch/arm/configs/lineageos_wt86621_defconfig
 
       - name: Toolchain
         run: |

@@ -55,6 +55,20 @@ jobs:
           if grep -n "android,fstab\|by-name/oem" kernel/arch/arm/boot/dts/qcom/msm8916.dtsi kernel/arch/arm/boot/dts/qcom/msm8916-wt86621*.dts*; then
             echo "ERROR: DT still contains fstab/vendor-oem entries"; exit 1
           fi
+          # 1b) Force permissive: when cmdline carries androidboot.selinux=permissive,
+          #     ignore 5.1 init switching enforce to 1 (5.1 init is user build w/o ALLOW_DISABLE_SELINUX)
+          python3 - <<'PY'
+          p = 'kernel/security/selinux/selinuxfs.c'
+          s = open(p).read()
+          if 'saved_command_line' not in s:
+              s = s.replace('#include <linux/ctype.h>', '#include <linux/ctype.h>\nextern char *saved_command_line;', 1)
+          old = '\tif (new_value != selinux_enforcing) {'
+          new = '\tif (new_value && strstr(saved_command_line, "androidboot.selinux=permissive"))\n\t\tnew_value = 0;\n\tif (new_value != selinux_enforcing) {'
+          assert old in s, 'sel_write_enforce pattern not found'
+          s = s.replace(old, new, 1)
+          open(p, 'w').write(s)
+          print('patched selinuxfs force permissive')
+          PY
           # 2) Battery data: author dts already uses wingtech-4v35-3000mah (3000mAh hardware)
           grep -n "batterydata" kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts
           # 3) BMS limits matching stock 5.1 dt behaviour

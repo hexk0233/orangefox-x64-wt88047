@@ -28,11 +28,34 @@ jobs:
       - name: Apply lineage-traditional patches
         run: |
           set -euxo pipefail
-          # 1) Traditional non-treble layout: NO DT fstab (no oem->/vendor squashfs entry).
-          if grep -rn "android,fstab\|by-name/oem" kernel/arch/arm/boot/dts/qcom/ ; then
-            echo "ERROR: DT contains fstab/vendor-oem entries; strip before build"; exit 1
+          # 1) Traditional non-treble layout: remove /firmware/android/fstab node
+          #    (author msm8916.dtsi has system + vendor->oem squashfs entries; LOS15 wt88047 has none)
+          python3 - <<'PY'
+          p = 'kernel/arch/arm/boot/dts/qcom/msm8916.dtsi'
+          s = open(p).read()
+          i = s.find('fstab {')
+          if i != -1:
+              ls = s.rfind('\n', 0, i) + 1
+              j = s.index('{', i); d = 0; k = j
+              while k < len(s):
+                  if s[k] == '{': d += 1
+                  elif s[k] == '}':
+                      d -= 1
+                      if d == 0: break
+                  k += 1
+              e = k + 1
+              while e < len(s) and s[e] in ' \t': e += 1
+              if e < len(s) and s[e] == ';': e += 1
+              s = s[:ls] + s[e:]
+              open(p, 'w').write(s)
+              print('stripped fstab node bytes', ls, e)
+          else:
+              print('no fstab node found')
+          PY
+          if grep -n "android,fstab\|by-name/oem" kernel/arch/arm/boot/dts/qcom/msm8916.dtsi kernel/arch/arm/boot/dts/qcom/msm8916-wt86621*.dts*; then
+            echo "ERROR: DT still contains fstab/vendor-oem entries"; exit 1
           fi
-          # 2) Battery data: author dts already uses wingtech-4v35-3000mah (3000mAh hardware).
+          # 2) Battery data: author dts already uses wingtech-4v35-3000mah (3000mAh hardware)
           grep -n "batterydata" kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts
           # 3) BMS limits matching stock 5.1 dt behaviour
           cat >> kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts <<'DTS'

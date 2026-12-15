@@ -69,3 +69,32 @@
 1. 用户刷 `boot-5.1-lineage.img`（rec Install Image 或 fastboot flash boot）看 5.1 是否过第一屏；卡住则拉 `/sdcard/console-ramoops-0` 或 pstore
 2. 再刷 `boot-l15-lineage.img` 验证 LOS15 8.1 进程
 3. 未闭环：kgsl -22、电池读数、5.1 卡第一屏根因（可能与 kgsl/内核/dt 细节有关）
+
+## 六、代码级修改明细（精确对照作者 affggh 原文件）
+### 设备树（device/wingtech/wt86621/）相对作者 android_device_cmcc_wt86621@lineage-17.1 的结构性改动
+- BoardConfig.mk
+  - 删除（作者原值）：`BOARD_VENDORIMAGE_PARTITION_SIZE := 67108864`、`BOARD_VENDORIMAGE_EXTFS_INODE_COUNT := 4096`、`BOARD_VENDORIMAGE_FILE_SYSTEM_TYPE := squashfs`、`BOARD_VENDORIMAGE_JOURNAL_SIZE := 0`、`BOARD_VENDORIMAGE_SQUASHFS_COMPRESSOR := lz4`、`BOARD_USES_VENDORIMAGE := true`、`PRODUCT_VENDOR_MOVE_ENABLED := true`、`TARGET_COPY_OUT_VENDOR := vendor`、`TARGET_INIT_VENDOR_LIB := libinit_wt86621`、`TARGET_RECOVERY_DEVICE_MODULES := libinit_wt86621`
+  - 改初始化为 LOS15 msm8916-common 风格：`TARGET_LIBINIT_MSM8916_DEFINES_FILE := $(DEVICE_PATH)/init/init_wt86621.cpp`
+  - 保持/新增：`FORCE_32_BIT := true`；`include device/cyanogen/msm8916-common/BoardConfigCommon.mk`；`DEVICE_PATH := device/wingtech/wt86621`；`BOARD_KERNEL_IMAGE_NAME := Image`；`BOARD_KERNEL_SEPARATED_DT := true`；`BOARD_DTBTOOL_ARGS := -2`；`TARGET_KERNEL_SOURCE := kernel/wingtech/msm8916`；`TARGET_KERNEL_CONFIG := lineageos_wt86621_defconfig`；`BOARD_KERNEL_CMDLINE += phy-msm-usb.floated_charger_enable=1`（去掉作者的 `androidboot.selinux=permissive`）；`TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop`；`TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/rootdir/etc/fstab.qcom`；`TARGET_HAS_NO_POWER_STATS := true`；`TARGET_PROVIDES_WCNSS_QMI := true`；`BOARD_CHARGER_ENABLE_SUSPEND := true`；`BOARD_CHARGER_DISABLE_INIT_BLANK := true`；`BACKLIGHT_PATH := /sys/class/leds/lcd-backlight/brightness`；`TARGET_SCREEN_DENSITY := 320`；`BOARD_FLASH_BLOCK_SIZE := 131072`；boot/cache/persist/recovery = 33554432/335544320/33554432/33554432；system = 1073741824；userdata = 5939100672 ext4；`TARGET_LD_SHIM_LIBS` 三条（libmmcamera2_imglib_modules.so|libshim_atomic.so、lib/hw/camera.vendor.msm8916.so|libshim_atomic.so、libmmcamera2_stats_modules.so|libshim_camera.so）；`include vendor/wingtech/wt86621/BoardConfigVendor.mk`（proprietary vendor 仓尚未建）
+- device.mk（作者文件经 sed 转换）：`vendor/cmcc/wt86621/wt86621-vendor.mk` → `vendor/wingtech/wt86621/wt86621-vendor.mk`；全部 `$(TARGET_COPY_OUT_VENDOR)` → `system/vendor`；删除 `$(call inherit-product, device/cmcc/wt86621/system_prop.mk)` 行；文件尾保留 `$(call inherit-product, device/cyanogen/msm8916-common/msm8916.mk)`
+- system.prop：由作者 system_prop.mk 生成（逐行删掉 `PRODUCT_PROPERTY_OVERRIDES += \` 续行头/尾反斜杠与缩进），得到 12 条 key=value（audio fluence 4 条、camera 2 条、`ro.frp.pst=.../by-name/config`、`ro.fusion.magfield.max=250`、radio 5 条含 `rild.libpath=/system/vendor/lib/libril-qc-qmi-1.so`、`ro.telephony.default_network=9,1`）
+- rootdir/etc/fstab.qcom：原样采用 LineageOS/android_device_wingtech_wt88047@lineage-15.1 的 `rootdir/etc/fstab.qcom`（用 GitHub API contents 取回，jsdelivr 返回 000）；关键行：system ext4 `wait,recoveryonly`；data f2fs+ext4 `wait,check,formattable,encryptable=footer`；cache f2fs+ext4；persist；boot/recovery/misc emmc；modem→/firmware vfat `context=u:object_r:firmware_file:s0`；sdcard/usbdisk voldmanaged；zram swap。无 `/vendor` oem squashfs 行
+- rootdir/etc/init.target.rc：作者文件，sed `s#/vendor/etc/fstab.qcom#/system/vendor/etc/fstab.qcom#g`；其余保留（zram lz4、cpuset、vm_bms /system/vendor/bin/vm_bms、ims 服务等）
+- init/init_wt86621.cpp：原样拷贝作者文件（property_override dalvik heap + dummy BT MAC）
+- AndroidProducts.mk：`PRODUCT_MAKEFILES := $(LOCAL_DIR)/lineage_wt86621.mk`
+- lineage_wt86621.mk：inherit full_base_telephony.mk + device/wingtech/wt86621/device.mk；PRODUCT_NAME lineage_wt86621，PRODUCT_DEVICE wt86621，PRODUCT_BRAND Wingtech，PRODUCT_MODEL CMCC A1，PRODUCT_MANUFACTURER Wingtech
+
+### 内核 workflow 补丁（.github/workflows/wt86621-lineage-kernel.yml）
+- 输入：branch 默认 lineage-17.1；defconfig 默认 lineageos_wt86621_defconfig；clone `https://github.com/affggh/android_kernel_wingtech_msm8916`
+- Python 剥 fstab：读 `kernel/arch/arm/boot/dts/qcom/msm8916.dtsi`，找 `fstab {`，从该行行首到匹配 `{...}`（花括号深度计数）再加可选 `;` 删掉；原节点是 `firmware: firmware { android { compatible = "android,firmware"; fstab { compatible = "android,fstab"; system { compatible = "android,system"; dev = "/dev/block/platform/soc.0/7824900.sdhci/by-name/system"; type = "ext4"; mnt_flags = "ro,barrier=1,discard"; fsmgr_flags = "wait"; status = "ok"; }; vendor { compatible = "android,vendor"; dev = "/dev/block/platform/soc.0/7824900.sdhci/by-name/oem"; type = "squashfs"; ... }; }; }; };`（wt88047 LOS15 的 msm8916.dtsi 无此节点）
+- 断言：msm8916.dtsi 与 msm8916-wt86621*.dts* 中 `android,fstab|by-name/oem` 必须无命中
+- `msm8916-wt86621.dts` 末尾追加：`&pm8916_bms { qcom,max-voltage-uv = <4350000>; qcom,shutdown-soc-valid-limit = <20>; };`
+- `lineageos_wt86621_defconfig` 追加：`CONFIG_F2FS_FS_XATTR=y`、`CONFIG_F2FS_FS_POSIX_ACL=y`、`CONFIG_F2FS_CHECK_FS=y`
+- 构建：DirtyUnicorns arm-eabi-4.9（回退 android googlesource arm-eabi-4.8）；`make $defconfig`；`make zImage`（CC=${CROSS_COMPILE}gcc HOSTCFLAGS 含 -fcommon，tee kernel.log）；`make dtbs`
+- 发布：pub-<run_id> 分支 `zImage`、`msm8916-wt86621*.dtb`、`kernel.log`
+
+## 七、2026-12-15 清理记录
+- 释放 2,882,119 KB（约 2.7 GB），/sdcard/wt88621 从 4,282,388K → 1,400,269K
+- 已删（过时产物）：out/ 下 boot-5.1-k15.img、boot-5.1-k16*.img（含 clean/clean2/clean3/clean4*/dbg*/dbg2*/clean-dbg 等 15 个）、boot-5.1-stk-dbg.img、los15-boot.img、los15-boot-v2.img、ramdisk-rec49.img、ramdisk-rec50.img、test11.img、test13c-k16-rec49.img、test14-k17-rec49.img、test15-k18-rec52.img、test15b-k18-rec49.img、test16-k18-rec53.img、test17-k19-rec53.img、test18-k15-orig-rec53.img、lineage-15.1-wt86621-test1/2/3.zip、los15-system.img（1GB，可由 /sdcard/Download/lineage-15.1-20191103-nightly-wt88047-signed.zip + sdat2img2.mjs 重建）、out/dtb、out/kernel、out/out.img.d；根目录 context/、logs22/、out.img.d/、tests/、logs-*.zip；build/old-work、build/kernel、build/ramdisk、build/los15、build/boot、build/vmbms.c；build/dtb 下 dt-clone*.img、dtb-*.dtb、v15/v16 dtb、stock-qcdt.img
+- 保留：7to.img、boot.emmc.win（原厂5.1 boot 模板）、system_image.emmc.win（原厂 5.1 system 备份 1.28GB）、README.md、THINKING.md、WORKLOG.md、LINEAGE-STRUCT.md、archive/、patches/、pstore/、console-ramoops-0、dmesg.log、recovery.log、tools/、vm_bms、vmbms-libs/；build/dtb/stock-dt.dt.img（471,040B，QCDT 克隆源，必须保留）、build/dtb/stock-1010b.dtb、build/stock/、build/scripts/；out/ 仅保留 boot-5.1-lineage.img 与 boot-l15-lineage.img
+- 当前有效产物：out/boot-5.1-lineage.img（sha256 64d7c527…，33,554,432B）、out/boot-l15-lineage.img（sha256 5fd1cf29…，9,443,328B）；内核侧 ~/lin/out/{zImage 7,781,840B sha 4d9c99fa…, msm8916-wt86621.dtb 170,914B, kernel.log}、~/lin/dt-lineage.img 465,826B sha 6ca85def…；设备树本地源 ~/lin/device/wingtech/wt86621/；参考 ~/l15ref/、~/affread/

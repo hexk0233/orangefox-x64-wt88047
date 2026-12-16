@@ -129,3 +129,14 @@
 - workflow 新增 **binder32 输入**（1=旧 32 位 ABI；对 defconfig sed 替换 + 确认 y），commit `609bbc49888cc210f21bc10a0561218b39491b41`；run `49722572256`（#6，binder32=1）成功：zImage 7,781,904B sha256 `b77a4bed4d84024d21fbd6b5327fd4292bb08b4624ad59231b8d4dd43cfb1d10`（dtb 170,914B sha `c53f7c88...` 未变）。
 - 新产物 `out/boot-5.1-lineage-binder32.img` 33,554,432B，sha256 `700eadc16c3f4a2c7803b0d40e1b72745149b6a6f81d09aa0311578a63c94e94`；kernel 7,781,904 / stock 5.1 ramdisk 832,618 / dt 465,826；cmdline = 原版 + `androidboot.selinux=permissive`（不含 selinux=0）。
 - 说明：hwbinder/vndbinder 是 Android 8.0 Treble 产物，5.1 只有 /dev/binder；recovery 的 /dev 不代表 5.1 环境，pull51.sh 列 hwbinder 无意义（51logs 为空：5.1 未跑到写 tombstone/日志即重启）。
+
+## 十三、2026-12-16 23:00 WLAN 改模块 + 电池 profile 对齐 stock（run 49825671650 成功）
+- 原因补充：5.1 libhardware_legacy `wifi_load_driver()` 检查 /proc/modules（`wlan `）和 `wlan.driver.status`，否则 insmod `/system/lib/modules/wlan.ko`（stock 模块 3718020B，3.10.49 vermagic，无法加载到 3.10.108）；内置 `CONFIG_PRONTO_WLAN=y` 不在 /proc/modules → `E/WifiStateMachine: Failed to load driver`（logcat 行 1463）。此外 wcnsscore 用户态触发后 NV 下载在 `wcnss_smd_tx` 处 4 次 `wcnss: no space available for smd frame`（drivers/net/wireless/wcnss/wcnss_wlan.c:1825），仍需后续验证/修复。
+- workflow 改动（commit f84be94ffbb12544b464f104729a5c701593ba72、9b78f5663caa0990a12406527446066ca0f45f00）：
+  1) DTS 电池 profile 按 stock 顺序同时 include：`batterydata-qrd-skuh-4v35-2000mah.dtsi` 在前、`batterydata-wingtech-4v35-3000mah.dtsi` 在后（stock DT 两 profile batt-id-kohm 均 110、fcc 2000/3000；之前只有 wingtech-3000，导致 VM_BMS daemon LUT 用错、fcc=3127、电量不准）；&pm8916_bms 4350000/20 与 stock 值一致。
+  2) `CONFIG_PRONTO_WLAN=m` + `CONFIG_MODULES=y`；因默认 m 的选项需强制内置，追加 `CONFIG_IPV6=y`、`CONFIG_HW_RANDOM=y`、`CONFIG_HW_RANDOM_MSM=y`（run 49823532396 #7 因缺这些 link 失败：undefined reference udp6_lib_lookup/in6addr_any/rt6_lookup/nf_defrag_ipv6_enable/g_fips140_status/drbg_call_back/_do_msm_fips_drbg_init）。
+  3) 构建 `zImage modules`；发布 `wlan.ko`。
+- run #8 49825671650 成功：zImage 6,989,880B sha256 4a4db673d2740ab0c763258b3359bd7597b9bf98dccc88cdb93f5c4fb66beee9；dtb 172,914B sha256 67684faa1b778bf632367d952e19f82ecb6cf7c58d3cfaefb15ffec842a5b373；wlan.ko 3,181,628B sha256 346d938dbf7e86021d326a7feb493cbc56bccecb54a0c88d7cb91e774bef2b15，vermagic `3.10.108-lineageos-g51c32810-dirty SMP preempt ARMv7 p2v8`。
+- 新 dt 镜像 ~/lin/dt-lineage2.img 467,826B（qcdtclone stock-dt.dt.img 206/65803/16，ourOff 294912 ourSize 172914）。
+- 新产物 `out/boot-5.1-lineage-binder32-v2.img` 33,554,432B sha256 020a9ac547fcfbeb547c4651efc8e44631f6f6b6f65aa75d3d7ab56d875a7aaa（kernel 6,989,880 / stock ramdisk 832,618 / dt 467,826；cmdline 原版 + androidboot.selinux=permissive）。
+- 模块部署：`/sdcard/wt88621/wlan.ko` + `/sdcard/wt88621/install-wlan.sh`（OFox 终端跑，remount /system rw 后 cp 到 /system/lib/modules/pronto/pronto_wlan.ko，chmod 644；stock 的 `/system/lib/modules/wlan.ko` 已是指向 pronto/pronto_wlan.ko 的符号链接 41B）。

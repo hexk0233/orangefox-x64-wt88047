@@ -133,6 +133,24 @@ jobs:
           M="$R/bootable/recovery/Android.mk"
           sed -i '/LOCAL_SHARED_LIBRARIES += libresetprop/d; /external\/magisk-prebuilt\/include/d; /-DTW_INCLUDE_LIBRESETPROP/d' "$M"
           grep -n 'resetprop' "$M" | head -20 || true
+          # Trim OrangeFox theme extras so 9.0 ramdisk stays < 16MiB: keep zh_CN/en + Chinese fallback font
+          T="$R/bootable/recovery/gui/theme"
+          if [ -d "$T" ]; then
+            for f in "$T"/common/languages/*.xml "$T"/extra-languages/languages/*.xml; do
+              [ -f "$f" ] || continue
+              b="$(basename "$f")"
+              case "$b" in en.xml|zh_CN.xml) ;; *) rm -f "$f" ;; esac
+            done
+            for f in "$T"/extra-languages/fonts/*.ttf; do
+              [ -f "$f" ] || continue
+              b="$(basename "$f")"
+              [ "$b" = "DroidSansFallback.ttf" ] || rm -f "$f"
+            done
+            echo "trimmed theme dirs:"; ls "$T/common/languages" "$T/extra-languages/languages" "$T/extra-languages/fonts" || true
+          else
+            echo "WARN theme dir not found: $T"
+            find "$R/bootable/recovery" -maxdepth 5 -type d -name languages 2>/dev/null | head -10 || true
+          fi
           test -f "$R/build/envsetup.sh"
           test -d "$R/bootable/recovery"
           ls "$R/device" | head

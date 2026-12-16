@@ -1,0 +1,2 @@
+add_lunch_combo omni_wt86621-eng
+add_lunch_combo omni_wt86621-userdebug

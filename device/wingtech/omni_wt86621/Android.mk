@@ -22,7 +22,7 @@
 # *not* include it on all devices, so it is safe even with hardware-specific
 # components.
 
-ifneq ($(filter wt86621,$(TARGET_DEVICE)),)
+ifneq ($(filter omni_wt86621,$(TARGET_DEVICE)),)
 
 LOCAL_PATH := $(call my-dir)
 

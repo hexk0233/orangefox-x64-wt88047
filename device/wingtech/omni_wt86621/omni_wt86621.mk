@@ -53,7 +53,7 @@ PRODUCT_COPY_FILES += \
 endif
 
 # Device identifier. This must come after all inclusions
-PRODUCT_DEVICE := wt86621
+PRODUCT_DEVICE := omni_wt86621
 PRODUCT_NAME := omni_wt86621
 PRODUCT_BRAND := CMCC
 PRODUCT_MODEL := M623C

@@ -9,6 +9,9 @@ on:
       defconfig:
         description: 'defconfig name (no path)'
         default: 'lineageos_wt86621_defconfig'
+      binder32:
+        description: '1=old 32-bit binder ABI (Android 5.1), 0=new ABI (Android 8.x+)'
+        default: '0'
 
 permissions:
   contents: write
@@ -80,6 +83,49 @@ jobs:
           DTS
           # 4) f2fs xattr/ACL for Android labels (needed by LOS15 /data)
           printf 'CONFIG_F2FS_FS_XATTR=y\nCONFIG_F2FS_FS_POSIX_ACL=y\nCONFIG_F2FS_CHECK_FS=y\nCONFIG_SECURITY_SELINUX_BOOTPARAM=y\n' >> kernel/arch/arm/configs/lineageos_wt86621_defconfig
+
+          if [ "${{ inputs.binder32 }}" = "1" ]; then
+            sed -i 's/^# CONFIG_ANDROID_BINDER_IPC_32BIT is not set$/CONFIG_ANDROID_BINDER_IPC_32BIT=y/' kernel/arch/arm/configs/lineageos_wt86621_defconfig
+            grep -q '^CONFIG_ANDROID_BINDER_IPC_32BIT=y
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 https://github.com/DirtyUnicorns/android-prebuilts-gcc-linux-x86-arm-arm-eabi-4.9 tc || git clone --depth 1 https://android.googlesource.com/platform/prebuilts/gcc/linux-x86/arm/arm-eabi-4.8 tc
+          sudo ln -sf /lib/x86_64-linux-gnu/libmpfr.so.6 /usr/lib/x86_64-linux-gnu/libmpfr.so.4
+          sudo ldconfig || true
+          ./tc/bin/arm-eabi-gcc --version | head -2
+
+      - name: Build kernel and dtbs
+        run: |
+          set -o pipefail
+          cd kernel
+          export ARCH=arm
+          export CROSS_COMPILE="$GITHUB_WORKSPACE/tc/bin/arm-eabi-"
+          sed -i 's/-Wno-sign-compare/-Wno-sign-compare -fcommon/' scripts/dtc/Makefile || true
+          make "${{ inputs.defconfig }}" -j"$(nproc --all)" 2>&1 | tail -3
+          { make -j"$(nproc --all)" CC="${CROSS_COMPILE}gcc" HOSTCFLAGS="-Wall -O2 -fomit-frame-pointer -fcommon" zImage; echo "MAKE_EXIT=$?"; } 2>&1 | tee ../kernel.log | tail -25
+          { make -j"$(nproc --all)" CC="${CROSS_COMPILE}gcc" HOSTCFLAGS="-Wall -O2 -fomit-frame-pointer -fcommon" dtbs; } 2>&1 | tail -10
+          ls -la arch/arm/boot/zImage arch/arm/boot/dts/msm8916-wt86621*.dtb 2>/dev/null || true
+
+      - name: Publish to pub branch
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pubout
+          cp kernel/arch/arm/boot/zImage /tmp/pubout/ 2>/dev/null || true
+          find kernel/arch/arm/boot/dts -maxdepth 2 -name 'msm8916-wt86621*.dtb' -exec cp {} /tmp/pubout/ \; 2>/dev/null || true
+          cp kernel.log /tmp/pubout/ 2>/dev/null || true
+          [ -n "$(ls -A /tmp/pubout 2>/dev/null)" ] || echo NO_OUTPUT > /tmp/pubout/NOTE.txt
+          D="$(mktemp -d)"
+          git -C "$D" init -q
+          git -C "$D" config user.email ci@local
+          git -C "$D" config user.name ci
+          cp -a /tmp/pubout/. "$D"/
+          git -C "$D" add -A
+          git -C "$D" commit -qm "pub ${{ github.run_id }}"
+          git -C "$D" push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "HEAD:refs/heads/pub-${{ github.run_id }}"
+ kernel/arch/arm/configs/lineageos_wt86621_defconfig || echo 'CONFIG_ANDROID_BINDER_IPC_32BIT=y' >> kernel/arch/arm/configs/lineageos_wt86621_defconfig
+          fi
+          grep -n 'BINDER' kernel/arch/arm/configs/lineageos_wt86621_defconfig
 
       - name: Toolchain
         run: |

@@ -103,6 +103,8 @@ jobs:
           DTS
           # 4) f2fs xattr/ACL for Android labels (needed by LOS15 /data)
           printf 'CONFIG_F2FS_FS_XATTR=y\nCONFIG_F2FS_FS_POSIX_ACL=y\nCONFIG_F2FS_CHECK_FS=y\nCONFIG_SECURITY_SELINUX_BOOTPARAM=y\n' >> kernel/arch/arm/configs/lineageos_wt86621_defconfig
+          # with CONFIG_MODULES=y, options whose Kconfig default is m (IPV6, HW_RANDOM) must be forced =y for built-in users
+          printf 'CONFIG_IPV6=y\nCONFIG_HW_RANDOM=y\nCONFIG_HW_RANDOM_MSM=y\n' >> kernel/arch/arm/configs/lineageos_wt86621_defconfig
 
           if [ "${{ inputs.binder32 }}" = "1" ]; then
             sed -i 's/^# CONFIG_ANDROID_BINDER_IPC_32BIT is not set$/CONFIG_ANDROID_BINDER_IPC_32BIT=y/' kernel/arch/arm/configs/lineageos_wt86621_defconfig

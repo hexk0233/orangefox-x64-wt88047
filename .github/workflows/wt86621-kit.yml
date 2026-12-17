@@ -1,0 +1,29 @@
+name: wt86621 kit tools
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build-kit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install cross gcc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-arm-linux-gnueabi file
+      - name: Build ftpd-arm static
+        run: |
+          set -e
+          mkdir -p kitout
+          arm-linux-gnueabi-gcc -static -Os -s -Wall -o kitout/ftpd-arm agents/wt86621/tools/ftpds.c
+          file kitout/ftpd-arm
+          ls -l kitout/ftpd-arm
+          sha256sum kitout/ftpd-arm | tee kitout/ftpd-arm.sha256
+      - name: Upload ftpd artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wt86621-ftpds
+          path: |
+            kitout/ftpd-arm
+            kitout/ftpd-arm.sha256

@@ -31,32 +31,43 @@ jobs:
       - name: Apply lineage-traditional patches
         run: |
           set -euxo pipefail
-          # 1) Traditional non-treble layout: remove /firmware/android/fstab node
-          #    (author msm8916.dtsi has system + vendor->oem squashfs entries; LOS15 wt88047 has none)
+          # 1) Traditional non-treble layout: keep /firmware/android/fstab with ONLY the system entry
+          #    (author msm8916.dtsi has system + vendor->oem squashfs; LOS15 first-stage init needs system-only fstab like wt88047)
           python3 - <<'PY'
           p = 'kernel/arch/arm/boot/dts/qcom/msm8916.dtsi'
           s = open(p).read()
           i = s.find('fstab {')
-          if i != -1:
-              ls = s.rfind('\n', 0, i) + 1
-              j = s.index('{', i); d = 0; k = j
-              while k < len(s):
-                  if s[k] == '{': d += 1
-                  elif s[k] == '}':
+          assert i != -1, 'fstab node not found'
+          j = s.index('{', i); d = 0; k = j
+          while k < len(s):
+              if s[k] == '{': d += 1
+              elif s[k] == '}':
+                  d -= 1
+                  if d == 0: break
+              k += 1
+          fend = k
+          vrel = s.find('vendor {', j, fend)
+          if vrel != -1:
+              ls = s.rfind('\n', 0, vrel) + 1
+              vj = s.index('{', vrel); d = 0; vk = vj
+              while vk < fend:
+                  if s[vk] == '{': d += 1
+                  elif s[vk] == '}':
                       d -= 1
                       if d == 0: break
-                  k += 1
-              e = k + 1
-              while e < len(s) and s[e] in ' \t': e += 1
-              if e < len(s) and s[e] == ';': e += 1
-              s = s[:ls] + s[e:]
+                  vk += 1
+              ve = vk + 1
+              while ve < len(s) and s[ve] in ' \t': ve += 1
+              if ve < len(s) and s[ve] == ';': ve += 1
+              s = s[:ls] + s[ve:]
               open(p, 'w').write(s)
-              print('stripped fstab node bytes', ls, e)
+              print('removed vendor child bytes', ls, ve)
           else:
-              print('no fstab node found')
+              print('no vendor child in fstab')
           PY
-          if grep -n "android,fstab\|by-name/oem" kernel/arch/arm/boot/dts/qcom/msm8916.dtsi kernel/arch/arm/boot/dts/qcom/msm8916-wt86621*.dts*; then
-            echo "ERROR: DT still contains fstab/vendor-oem entries"; exit 1
+          grep -n "android,fstab" kernel/arch/arm/boot/dts/qcom/msm8916.dtsi
+          if grep -n "android,vendor\|by-name/oem" kernel/arch/arm/boot/dts/qcom/msm8916.dtsi kernel/arch/arm/boot/dts/qcom/msm8916-wt86621*.dts*; then
+            echo "ERROR: DT still contains vendor/oem fstab entries"; exit 1
           fi
           # 1b) Force permissive: when cmdline carries androidboot.selinux=permissive,
           #     ignore 5.1 init switching enforce to 1 (5.1 init is user build w/o ALLOW_DISABLE_SELINUX)

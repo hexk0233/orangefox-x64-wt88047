@@ -83,7 +83,7 @@ TW_DEFAULT_BRIGHTNESS := "200"
 TW_BRIGHTNESS_PATH := "/sys/class/leds/lcd-backlight/brightness"
 TW_EXTRA_LANGUAGES := true
 TW_DEFAULT_LANGUAGE := zh_CN
-TW_NO_SCREEN_TIMEOUT := true
+# removed TW_NO_SCREEN_TIMEOUT: blanktimer.cpp compiles out blank()/checkForTimeout() when defined, disabling power-key screen off
 TW_NO_EXFAT := false
 TW_NO_USB_STORAGE := false
 TW_INPUT_BLACKLIST := "hbtp_vm"

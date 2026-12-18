@@ -93,6 +93,27 @@ jobs:
           print('battery profile: wingtech-3000 only')
           PY
           grep -n "batterydata" kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts
+          # 2a) Camera regulator rails: match stock A1 (camera@0/eeproms vana=pm8916_l10 2.8V, vaf=pm8916_l17 2.85V; camera@1 vana=pm8916_l17 2.85V)
+          python3 - <<'PY'
+          p = 'kernel/arch/arm/boot/dts/qcom/wt86621/msm8916-camera-sensor-wt86621.dtsi'
+          s = open(p).read()
+          old0 = 'cam_vana-supply = <&pm8916_l17>;\n        cam_vaf-supply = <&pm8916_l10>;'
+          new0 = 'cam_vana-supply = <&pm8916_l10>;\n        cam_vaf-supply = <&pm8916_l17>;'
+          n0 = s.count(old0)
+          assert n0 == 3, n0
+          s = s.replace(old0, new0)
+          s = s.replace('qcom,cam-vreg-min-voltage = <1200000 1800000 2850000 2800000>;', 'qcom,cam-vreg-min-voltage = <1200000 1800000 2800000 2850000>;')
+          s = s.replace('qcom,cam-vreg-max-voltage = <1200000 1800000 2850000 2800000>;', 'qcom,cam-vreg-max-voltage = <1200000 1800000 2800000 2850000>;')
+          i = s.index('qcom,camera@1')
+          head, tail = s[:i], s[i:]
+          assert 'cam_vana-supply = <&pm8916_l10>;' in tail
+          tail = tail.replace('cam_vana-supply = <&pm8916_l10>;', 'cam_vana-supply = <&pm8916_l17>;', 1)
+          tail = tail.replace('qcom,cam-vreg-min-voltage = <1200000 1800000 2800000 2850000>;', 'qcom,cam-vreg-min-voltage = <1200000 1800000 2850000>;', 1)
+          tail = tail.replace('qcom,cam-vreg-max-voltage = <1200000 1800000 2800000 2850000>;', 'qcom,cam-vreg-max-voltage = <1200000 1800000 2850000>;', 1)
+          s = head + tail
+          open(p, 'w').write(s)
+          print('camera vreg fixed to stock A1')
+          PY
           # 2b) WLAN: 5.1 uses module (stock 5.1 wifi HAL insmods wlan.ko); 8.x/LOS15 uses built-in like wt88047 LOS15
           if [ "${{ inputs.binder32 }}" = "1" ]; then
             echo "WLAN mode: module (5.1)"

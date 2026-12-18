@@ -83,28 +83,44 @@ jobs:
           open(p, 'w').write(s)
           print('patched selinuxfs force permissive')
           PY
-          # 2) Battery data: align with stock 5.1 dt (qrd-skuh-4v35-2000mah first, wingtech-4v35-3000mah second)
+          # 2) Battery data: A1 uses only VK466071PH 4v35 3000mAh profile
           python3 - <<'PY'
           p = 'kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts'
-          s = open(p).read()
-          old = '#include "wt86621/batterydata-wingtech-4v35-3000mah.dtsi"'
-          new = '#include "wt86621/batterydata-qrd-skuh-4v35-2000mah.dtsi"\n\t\t#include "wt86621/batterydata-wingtech-4v35-3000mah.dtsi"'
-          assert old in s, 'batterydata include not found'
-          if 'batterydata-qrd-skuh-4v35-2000mah' not in s:
-              s = s.replace(old, new, 1)
-              open(p, 'w').write(s)
-              print('added qrd-skuh + wingtech battery profiles')
-          else:
-              print('battery profiles already present')
+          lines = open(p).read().splitlines(True)
+          s = ''.join([l for l in lines if 'batterydata-qrd-skuh-4v35-2000mah' not in l])
+          assert 'batterydata-wingtech-4v35-3000mah.dtsi' in s, 'wingtech battery profile missing'
+          open(p, 'w').write(s)
+          print('battery profile: wingtech-3000 only')
           PY
           grep -n "batterydata" kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts
-          # 2b) WLAN as module (5.1 wifi HAL insmods /system/lib/modules/wlan.ko; built-in driver is invisible to /proc/modules)
-          sed -i 's/^CONFIG_PRONTO_WLAN=y$/CONFIG_PRONTO_WLAN=m/' kernel/arch/arm/configs/lineageos_wt86621_defconfig
-          sed -i 's/^# CONFIG_MODULES is not set$/CONFIG_MODULES=y/' kernel/arch/arm/configs/lineageos_wt86621_defconfig
-          grep -q '^CONFIG_MODULES=y$' kernel/arch/arm/configs/lineageos_wt86621_defconfig || echo 'CONFIG_MODULES=y' >> kernel/arch/arm/configs/lineageos_wt86621_defconfig
-          grep -q '^CONFIG_PRONTO_WLAN=m$' kernel/arch/arm/configs/lineageos_wt86621_defconfig || echo 'CONFIG_PRONTO_WLAN=m' >> kernel/arch/arm/configs/lineageos_wt86621_defconfig
+          # 2b) WLAN: 5.1 uses module (stock 5.1 wifi HAL insmods wlan.ko); 8.x/LOS15 uses built-in like wt88047 LOS15
+          if [ "${{ inputs.binder32 }}" = "1" ]; then
+            echo "WLAN mode: module (5.1)"
+            sed -i 's/^CONFIG_PRONTO_WLAN=y$/CONFIG_PRONTO_WLAN=m/' kernel/arch/arm/configs/lineageos_wt86621_defconfig
+            sed -i 's/^# CONFIG_MODULES is not set$/CONFIG_MODULES=y/' kernel/arch/arm/configs/lineageos_wt86621_defconfig
+            grep -q '^CONFIG_MODULES=y$' kernel/arch/arm/configs/lineageos_wt86621_defconfig || echo 'CONFIG_MODULES=y' >> kernel/arch/arm/configs/lineageos_wt86621_defconfig
+            grep -q '^CONFIG_PRONTO_WLAN=m$' kernel/arch/arm/configs/lineageos_wt86621_defconfig || echo 'CONFIG_PRONTO_WLAN=m' >> kernel/arch/arm/configs/lineageos_wt86621_defconfig
+          else
+            echo "WLAN mode: built-in (8.x/LOS15)"
+            sed -i 's/^CONFIG_PRONTO_WLAN=m$/CONFIG_PRONTO_WLAN=y/' kernel/arch/arm/configs/lineageos_wt86621_defconfig
+            grep -q '^CONFIG_PRONTO_WLAN=y$' kernel/arch/arm/configs/lineageos_wt86621_defconfig || echo 'CONFIG_PRONTO_WLAN=y' >> kernel/arch/arm/configs/lineageos_wt86621_defconfig
+          fi
           grep -n -E '^CONFIG_MODULES|^CONFIG_PRONTO_WLAN|CONFIG_PRIMA_WLAN' kernel/arch/arm/configs/lineageos_wt86621_defconfig | head -8
-          grep -n "batterydata" kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts
+          # 2c) No-vm_bms-daemon fallback: voltage SOC uses battery profile OCV LUT + slew smoothing
+          python3 - <<'PY'
+          p = 'kernel/drivers/power/qpnp-vm-bms.c'
+          s = open(p).read()
+          old_decl = '\tint voltage_range_uv, voltage_remaining_uv, voltage_based_soc;\n\tint rc, vbat_uv;'
+          new_decl = '\tint voltage_based_soc;\n\tint rc, vbat_uv, batt_temp = BMS_DEFAULT_TEMP;\n\tint soc_ocv, soc_cutoff, raw_soc;'
+          assert old_decl in s, 'soc decl not found'
+          s = s.replace(old_decl, new_decl, 1)
+          old_blk = '\tvoltage_range_uv = chip->dt.cfg_max_voltage_uv -\n\t\t\t\t\tchip->dt.cfg_v_cutoff_uv;\n\tvoltage_remaining_uv = vbat_uv - chip->dt.cfg_v_cutoff_uv;\n\tvoltage_based_soc = voltage_remaining_uv * 100 / voltage_range_uv;\n\n\tvoltage_based_soc = clamp(voltage_based_soc, 0, 100);'
+          new_blk = '\trc = get_batt_therm(chip, &batt_temp);\n\tif (rc < 0)\n\t\tbatt_temp = BMS_DEFAULT_TEMP;\n\tsoc_ocv = interpolate_pc(chip->batt_data->pc_temp_ocv_lut,\n\t\t\t\tbatt_temp, vbat_uv / 1000);\n\tsoc_cutoff = interpolate_pc(chip->batt_data->pc_temp_ocv_lut,\n\t\t\t\tbatt_temp, chip->dt.cfg_v_cutoff_uv / 1000);\n\traw_soc = DIV_ROUND_CLOSEST(100 * (soc_ocv - soc_cutoff),\n\t\t\t\t(100 - soc_cutoff));\n\tvoltage_based_soc = clamp(raw_soc, 0, 100);\n\tif (chip->prev_voltage_based_soc > 0 && chip->prev_voltage_based_soc < 100) {\n\t\tif (voltage_based_soc > chip->prev_voltage_based_soc + 3)\n\t\t\tvoltage_based_soc = chip->prev_voltage_based_soc + 3;\n\t\telse if (voltage_based_soc < chip->prev_voltage_based_soc - 2)\n\t\t\tvoltage_based_soc = chip->prev_voltage_based_soc - 2;\n\t}'
+          assert old_blk in s, 'soc block not found'
+          s = s.replace(old_blk, new_blk, 1)
+          open(p, 'w').write(s)
+          print('patched voltage SOC to OCV LUT+slew')
+          PY
           # 3) BMS limits matching stock 5.1 dt behaviour
           cat >> kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts <<'DTS'
           &pm8916_bms {
@@ -138,7 +154,11 @@ jobs:
           export CROSS_COMPILE="$GITHUB_WORKSPACE/tc/bin/arm-eabi-"
           sed -i 's/-Wno-sign-compare/-Wno-sign-compare -fcommon/' scripts/dtc/Makefile || true
           make "${{ inputs.defconfig }}" -j"$(nproc --all)" 2>&1 | tail -3
-          { make -j"$(nproc --all)" CC="${CROSS_COMPILE}gcc" HOSTCFLAGS="-Wall -O2 -fomit-frame-pointer -fcommon" zImage modules; echo "MAKE_EXIT=$?"; } 2>&1 | tee ../kernel.log | tail -25
+          if [ "${{ inputs.binder32 }}" = "1" ]; then
+            { make -j"$(nproc --all)" CC="${CROSS_COMPILE}gcc" HOSTCFLAGS="-Wall -O2 -fomit-frame-pointer -fcommon" zImage modules; echo "MAKE_EXIT=$?"; } 2>&1 | tee ../kernel.log | tail -25
+          else
+            { make -j"$(nproc --all)" CC="${CROSS_COMPILE}gcc" HOSTCFLAGS="-Wall -O2 -fomit-frame-pointer -fcommon" zImage; echo "MAKE_EXIT=$?"; } 2>&1 | tee ../kernel.log | tail -25
+          fi
           { make -j"$(nproc --all)" CC="${CROSS_COMPILE}gcc" HOSTCFLAGS="-Wall -O2 -fomit-frame-pointer -fcommon" dtbs; } 2>&1 | tail -10
           ls -la arch/arm/boot/zImage arch/arm/boot/dts/msm8916-wt86621*.dtb drivers/staging/prima/wlan.ko 2>/dev/null || true
 

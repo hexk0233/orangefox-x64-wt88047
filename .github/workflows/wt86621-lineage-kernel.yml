@@ -121,6 +121,17 @@ jobs:
           open(p, 'w').write(s)
           print('patched voltage SOC to OCV LUT+slew')
           PY
+          # 2d) Key mapping like wt88047: center touch key KEY_HOME(102) -> KEY_HOMEPAGE(172)
+          python3 - <<'PY'
+          p = 'kernel/drivers/input/touchscreen/gt9xx_qc/gt9xx.h'
+          s = open(p).read()
+          old = '#define GTP_KEY_TAB  {KEY_MENU, KEY_HOME, KEY_BACK}'
+          new = '#define GTP_KEY_TAB  {KEY_MENU, KEY_HOMEPAGE, KEY_BACK}'
+          assert old in s, 'GTP_KEY_TAB not found'
+          s = s.replace(old, new, 1)
+          open(p, 'w').write(s)
+          print('patched key map: KEY_MENU/KEY_HOMEPAGE/KEY_BACK')
+          PY
           # 3) BMS limits matching stock 5.1 dt behaviour
           cat >> kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts <<'DTS'
           &pm8916_bms {

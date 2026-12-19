@@ -1,15 +1,46 @@
-# mount point	fstype	device	[device2]
-/system_image	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/system
+# A1 (wt86621 / M623C) physical partition table, all 30 by-name entries kept explicit.
+# NOTE: there is NO vendor partition on this device. LOS18.1 wt88047x vendor (squashfs)
+# is flashed into the physical 'oem' partition (mmcblk0p29, 64MiB).
+# Block path: /dev/block/platform/soc.0/7824900.sdhci/by-name/<name>
+# The init script also creates /dev/block/bootdevice -> /dev/block/platform/soc.0/7824900.sdhci
+
+# mount point	fstype	device	[device2]	[flags]
+
+# --- filesystems ---
 /system	ext4	/dev/block/platform/soc.0/7824900.sdhci/by-name/system
-/cache	ext4	/dev/block/platform/soc.0/7824900.sdhci/by-name/cache
-/data	ext4	/dev/block/platform/soc.0/7824900.sdhci/by-name/userdata	flags=display="Data";wipeingui;wipeduringfactoryreset
-/persist	ext4	/dev/block/platform/soc.0/7824900.sdhci/by-name/persist	flags=display="Persist";backup=1
-/config	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/config	flags=display="Config";backup=1
-/misc	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/misc
-/boot	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/boot
-/recovery	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/recovery	flags=display="Recovery";backup=1
-/firmware	vfat	/dev/block/platform/soc.0/7824900.sdhci/by-name/modem	flags=display="Firmware";backup=1;fsflags=ro
-/modem_st1	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/modemst1	flags=display="EFS";backup=1
-/modem_st2	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/modemst2	flags=backup=1;subpartitionof=/modem_st1
-/splash	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/splash	flags=display="Splash";backup=1
+/system_image	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/system	flags=display="system (image)"
+/cache	ext4	/dev/block/platform/soc.0/7824900.sdhci/by-name/cache	flags=display="cache"
+/data	ext4	/dev/block/platform/soc.0/7824900.sdhci/by-name/userdata	flags=display="data";wipeingui;wipeduringfactoryreset
+/persist	ext4	/dev/block/platform/soc.0/7824900.sdhci/by-name/persist	flags=display="persist";backup=1
+/firmware	vfat	/dev/block/platform/soc.0/7824900.sdhci/by-name/modem	flags=display="modem (Firmware)";backup=1;fsflags=ro
+
+# --- emmc / raw partitions (actual by-name names) ---
+/boot	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/boot	flags=display="boot";backup=1
+/recovery	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/recovery	flags=display="recovery";backup=1
+/misc	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/misc	flags=display="misc";backup=1
+/config	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/config	flags=display="config";backup=1
+/oem	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/oem	flags=display="oem";backup=1
+/splash	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/splash	flags=display="splash";backup=1
+/modem_st1	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/modemst1	flags=display="modemst1";backup=1
+/modem_st2	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/modemst2	flags=display="modemst2";backup=1;subpartitionof=/modem_st1
+/ddr	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/DDR	flags=display="DDR";backup=1
+/aboot	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/aboot	flags=display="aboot";backup=1
+/abootbak	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/abootbak	flags=display="abootbak";backup=1
+/fsg	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/fsg	flags=display="fsg";backup=1
+/fsc	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/fsc	flags=display="fsc";backup=1
+/hyp	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/hyp	flags=display="hyp";backup=1
+/hypbak	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/hypbak	flags=display="hypbak";backup=1
+/keymaster	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/keymaster	flags=display="keymaster";backup=1
+/pad	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/pad	flags=display="pad";backup=1
+/rpm	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/rpm	flags=display="rpm";backup=1
+/rpmbak	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/rpmbak	flags=display="rpmbak";backup=1
+/sbl1	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/sbl1	flags=display="sbl1";backup=1
+/sbl1bak	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/sbl1bak	flags=display="sbl1bak";backup=1
+/sec	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/sec	flags=display="sec";backup=1
+/ssd	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/ssd	flags=display="ssd";backup=1
+/tz	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/tz	flags=display="tz";backup=1
+/tzbak	emmc	/dev/block/platform/soc.0/7824900.sdhci/by-name/tzbak	flags=display="tzbak";backup=1
+
+# --- removable ---
 /external_sd	vfat	/dev/block/mmcblk1p1	/dev/block/mmcblk1	flags=display="MicroSD";storage;wipeingui;removable
+/usb_otg	auto	/dev/block/sda1	/dev/block/sda	flags=display="usb_otg";storage;removable

@@ -2,6 +2,7 @@
 # USB config (idVendor/idProduct/functions/sys.usb.config) is handled by TWRP/OFox
 # generic /init.recovery.usb.rc; duplicating it here caused double enable toggles and adb offline.
 on fs
+    symlink /dev/block/platform/soc.0/${ro.boot.bootdevice} /dev/block/bootdevice
     chmod 0660 /dev/qseecom
     chown system drmrpc /dev/qseecom
     chmod 0664 /dev/ion

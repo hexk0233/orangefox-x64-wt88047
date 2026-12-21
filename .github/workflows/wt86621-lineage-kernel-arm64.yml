@@ -105,8 +105,12 @@ jobs:
           CONFIG_IPV6=y
           CONFIG_HW_RANDOM=y
           CONFIG_HW_RANDOM_MSM=y
+          CONFIG_QPNP_VM_BMS=y
+          CONFIG_QPNP_LINEAR_CHARGER=y
+          CONFIG_MEMCG=y
+          CONFIG_MEMCG_SWAP=y
           DEF
-          grep -n -E 'GT9XX|FT5X06|F2FS|IPV6=|HW_RANDOM' "$p" | tail -20
+          grep -n -E 'GT9XX|FT5X06|F2FS|IPV6=|HW_RANDOM|QPNP_VM_BMS|LINEAR_CHARGER|MEMCG' "$p" | tail -25
 
       - name: Toolchain (aarch64 gcc 4.9)
         run: |

@@ -78,16 +78,21 @@ jobs:
               print('touchscreen Makefile patched')
           PY
           python3 - <<'PY'
-          # FT5X06 is disabled for A1 (gt9xx_qc used); wake_gestures.c needs scr_suspended_ft stub
+          # FT5X06 is disabled for A1 (gt9xx_qc used); if branch has wake_gestures.c,
+          # it needs a scr_suspended_ft stub (RebornKernel-O-64 has no wake_gestures.c)
+          import os
           p = 'kernel/drivers/input/touchscreen/wake_gestures.c'
-          s = open(p).read()
-          if 'scr_suspended_ft(void) {' not in s:
-              needle = '#include <linux/wake_gestures.h>'
-              assert needle in s
-              stub = '\n#ifndef CONFIG_TOUCHSCREEN_FT5X06\nbool scr_suspended_ft(void) { return false; }\n#endif\n'
-              s = s.replace(needle, needle + stub, 1)
-              open(p, 'w').write(s)
-              print('scr_suspended_ft stub added')
+          if os.path.exists(p):
+              s = open(p).read()
+              if 'scr_suspended_ft(void) {' not in s:
+                  needle = '#include <linux/wake_gestures.h>'
+                  assert needle in s
+                  stub = '\n#ifndef CONFIG_TOUCHSCREEN_FT5X06\nbool scr_suspended_ft(void) { return false; }\n#endif\n'
+                  s = s.replace(needle, needle + stub, 1)
+                  open(p, 'w').write(s)
+                  print('scr_suspended_ft stub added')
+          else:
+              print('no wake_gestures.c in this branch, skip stub')
           PY
           p="kernel/arch/arm64/configs/${{ inputs.defconfig }}"
           sed -i 's/^CONFIG_TOUCHSCREEN_FT5X06=y/# CONFIG_TOUCHSCREEN_FT5X06 is not set/' "$p"

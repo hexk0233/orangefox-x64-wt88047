@@ -1,14 +1,14 @@
-name: wt86621 arm64 kernel (Redmi2BR lineage-15.1-64 + A1 DT)
+name: wt86621 arm64 kernel (Redmi2BR 3.10.108 + A1 DT)
 
 on:
   workflow_dispatch:
     inputs:
       branch:
         description: 'Redmi2BR kernel branch'
-        default: 'lineage-15.1-64'
+        default: 'RebornKernel-O-64'
       defconfig:
         description: 'arm64 defconfig name'
-        default: 'lineageos_wt88047_64_defconfig'
+        default: 'reborn_wt88047_64_defconfig'
       a1src_branch:
         description: 'affggh kernel branch providing A1 DT & gt9xx_qc'
         default: 'lineage-17.1'
@@ -18,7 +18,8 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -32,13 +33,26 @@ jobs:
       - name: Add A1 DT and touch driver to arm64 tree
         run: |
           set -euxo pipefail
-          # A1 device tree
           cp a1src/arch/arm/boot/dts/qcom/msm8916-wt86621.dts kernel/arch/arm/boot/dts/qcom/
           cp -a a1src/arch/arm/boot/dts/qcom/wt86621 kernel/arch/arm/boot/dts/qcom/
-          grep -q 'msm8916-wt86621.dtb' kernel/arch/arm/boot/dts/qcom/Makefile || \
-            sed -i '/msm8916-wt88047.dtb/a dtb-$(CONFIG_ARCH_MSM8916) += msm8916-wt86621.dtb' kernel/arch/arm/boot/dts/qcom/Makefile
+          python3 - <<'PY'
+          p = 'kernel/arch/arm/boot/dts/qcom/Makefile'
+          s = open(p).read()
+          if 'msm8916-wt86621.dtb' not in s:
+              lines = s.splitlines(True)
+              for i, l in enumerate(lines):
+                  if 'msm8916-wt88047.dtb' in l:
+                      lines.insert(i + 1, 'dtb-$(CONFIG_ARCH_MSM8916) += msm8916-wt86621.dtb\n')
+                      break
+              else:
+                  for i in range(len(lines) - 1, -1, -1):
+                      if lines[i].strip() == 'endif':
+                          lines.insert(i, 'dtb-$(CONFIG_ARCH_MSM8916) += msm8916-wt86621.dtb\n')
+                          break
+              open(p, 'w').write(''.join(lines))
+              print('dts Makefile patched')
+          PY
           grep -n 'wt86621' kernel/arch/arm/boot/dts/qcom/Makefile
-          # A1 goodix driver (gt9xx_qc)
           cp -a a1src/drivers/input/touchscreen/gt9xx_qc kernel/drivers/input/touchscreen/
           python3 - <<'PY'
           p = 'kernel/drivers/input/touchscreen/Kconfig'
@@ -63,7 +77,18 @@ jobs:
               open(p, 'w').write(s)
               print('touchscreen Makefile patched')
           PY
-          # defconfig: A1 touch, disable FT5X06, f2fs xattr, ipv6/hw_random
+          python3 - <<'PY'
+          # FT5X06 is disabled for A1 (gt9xx_qc used); wake_gestures.c needs scr_suspended_ft stub
+          p = 'kernel/drivers/input/touchscreen/wake_gestures.c'
+          s = open(p).read()
+          if 'scr_suspended_ft(void) {' not in s:
+              needle = '#include <linux/wake_gestures.h>'
+              assert needle in s
+              stub = '\n#ifndef CONFIG_TOUCHSCREEN_FT5X06\nbool scr_suspended_ft(void) { return false; }\n#endif\n'
+              s = s.replace(needle, needle + stub, 1)
+              open(p, 'w').write(s)
+              print('scr_suspended_ft stub added')
+          PY
           p="kernel/arch/arm64/configs/${{ inputs.defconfig }}"
           sed -i 's/^CONFIG_TOUCHSCREEN_FT5X06=y/# CONFIG_TOUCHSCREEN_FT5X06 is not set/' "$p"
           cat >> "$p" <<'DEF'
@@ -81,43 +106,63 @@ jobs:
       - name: Toolchain (aarch64 gcc 4.9)
         run: |
           set -euxo pipefail
-          git clone --depth 1 https://github.com/DirtyUnicorns/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 tc || \
-            git clone --depth 1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 tc
+          git clone --depth 1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 "$HOME/tc" || \
+            git clone --depth 1 https://github.com/DirtyUnicorns/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 "$HOME/tc"
           sudo ln -sf /lib/x86_64-linux-gnu/libmpfr.so.6 /usr/lib/x86_64-linux-gnu/libmpfr.so.4 || true
           sudo ldconfig || true
-          ./tc/bin/aarch64-linux-android-gcc --version | head -2
+          "$HOME/tc/bin/aarch64-linux-android-gcc" --version | head -2
 
-      - name: Build arm64 kernel and DT
+      - name: Build Image.gz
         run: |
-          set -o pipefail
+          set -euxo pipefail
           cd kernel
-          export ARCH=arm64
-          export CROSS_COMPILE="$GITHUB_WORKSPACE/tc/bin/aarch64-linux-android-"
-          sed -i 's/-Wno-sign-compare/-Wno-sign-compare -fcommon/' scripts/dtc/Makefile || true
-          make "${{ inputs.defconfig }}" -j"$(nproc --all)" 2>&1 | tail -3
-          { make -j"$(nproc --all)" CC="${CROSS_COMPILE}gcc" HOSTCFLAGS="-Wall -O2 -fomit-frame-pointer -fcommon" Image.gz; echo "KERNEL_EXIT=$?"; } 2>&1 | tee ../kernel.log | tail -25
-          # Try kernel dtbs first; fallback to manual cpp+dtc if qcom dtb wasn't built
-          make -j"$(nproc --all)" CC="${CROSS_COMPILE}gcc" HOSTCFLAGS="-Wall -O2 -fomit-frame-pointer -fcommon" dtbs 2>&1 | tee -a ../kernel.log | tail -15 || true
-          DTB=$(find arch/arm64/boot/dts arch/arm/boot/dts -name 'msm8916-wt86621.dtb' 2>/dev/null | head -1 || true)
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          mkdir -p "$HOME/kout"
+          echo "nproc=$(nproc --all)"
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" "${{ inputs.defconfig }}" 2>&1 | tee "$HOME/kernel.log"
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" Image.gz 2>&1 | tee -a "$HOME/kernel.log"
+          ls -l "$HOME/kout/arch/arm64/boot/Image.gz"
+
+      - name: Build dtbs
+        run: |
+          set -euxo pipefail
+          cd kernel
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          make O="$HOME/kout" HOSTCFLAGS="-fcommon" -j"$(nproc --all)" dtbs 2>&1 | tee -a "$HOME/kernel.log" || true
+          DTB=$(find "$HOME/kout/arch/arm64/boot/dts" "$HOME/kout/arch/arm/boot/dts" -name 'msm8916-wt86621.dtb' 2>/dev/null | head -1 || true)
           if [ -z "$DTB" ]; then
-            echo "dtbs target did not produce wt86621 dtb, trying manual dtc"
-            cpp -nostdinc -I include -I arch/arm/boot/dts -I arch/arm/boot/dts/include -I arch/arm/boot/dts/qcom -undef -D__DTS__ -x assembler-with-cpp arch/arm/boot/dts/qcom/msm8916-wt86621.dts -o ../msm8916-wt86621.dts.pre
-            scripts/dtc/dtc -I dts -O dtb -o ../msm8916-wt86621.dtb ../msm8916-wt86621.dts.pre
-            DTB=../msm8916-wt86621.dtb
+            echo "dtbs target did not produce wt86621 dtb, trying manual cpp+dtc"
+            cpp -nostdinc -I include -I arch/arm/boot/dts -I arch/arm/boot/dts/include -I arch/arm/boot/dts/qcom -undef -D__DTS__ -x assembler-with-cpp arch/arm/boot/dts/qcom/msm8916-wt86621.dts -o "$HOME/msm8916-wt86621.dts.pre"
+            DTC=$(find "$HOME/kout/scripts/dtc" scripts/dtc -maxdepth 1 -name dtc -type f 2>/dev/null | head -1 || true)
+            test -n "$DTC"
+            "$DTC" -I dts -O dtb -o "$HOME/dtb-raw.dtb" "$HOME/msm8916-wt86621.dts.pre"
+            DTB="$HOME/dtb-raw.dtb"
           fi
-          echo "DTB=$DTB"
-          ls -la arch/arm64/boot/Image.gz arch/arm64/boot/Image "$DTB" 2>/dev/null || true
+          cp -f "$DTB" "$HOME/dtb-raw.dtb"
+          ls -l "$HOME/dtb-raw.dtb"
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arm64-build
+          path: |
+            /home/runner/kout/arch/arm64/boot/Image.gz
+            /home/runner/kout/arch/arm64/boot/Image
+            /home/runner/dtb-raw.dtb
+            /home/runner/kernel.log
+          if-no-files-found: warn
 
       - name: Publish to pub branch
         if: always()
         run: |
           set -euo pipefail
           mkdir -p /tmp/pubout
-          cp kernel/arch/arm64/boot/Image.gz /tmp/pubout/ 2>/dev/null || true
-          cp kernel/arch/arm64/boot/Image /tmp/pubout/ 2>/dev/null || true
-          find kernel/arch/arm64/boot/dts kernel/arch/arm/boot/dts -maxdepth 3 -name 'msm8916-wt86621*.dtb' -exec cp {} /tmp/pubout/ \; 2>/dev/null || true
-          cp msm8916-wt86621.dtb /tmp/pubout/ 2>/dev/null || true
-          cp kernel.log /tmp/pubout/ 2>/dev/null || true
+          cp "$HOME/kout/arch/arm64/boot/Image.gz" /tmp/pubout/ 2>/dev/null || true
+          cp "$HOME/kout/arch/arm64/boot/Image" /tmp/pubout/ 2>/dev/null || true
+          cp "$HOME/dtb-raw.dtb" /tmp/pubout/ 2>/dev/null || true
+          cp "$HOME/kernel.log" /tmp/pubout/ 2>/dev/null || true
+          find "$HOME/kout/arch/arm64/boot/dts" "$HOME/kout/arch/arm/boot/dts" -name 'msm8916-wt86621*.dtb' -exec cp {} /tmp/pubout/ \; 2>/dev/null || true
           [ -n "$(ls -A /tmp/pubout 2>/dev/null)" ] || echo NO_OUTPUT > /tmp/pubout/NOTE.txt
           ls -la /tmp/pubout
           sha256sum /tmp/pubout/* || true

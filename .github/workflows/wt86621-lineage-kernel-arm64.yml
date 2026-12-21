@@ -78,6 +78,24 @@ jobs:
               print('touchscreen Makefile patched')
           PY
           python3 - <<'PY'
+          # sdcardfs: xattr_permission() passes ERR_PTR(-EOPNOTSUPP) as mnt to permission2;
+          # without IS_ERR(mnt) check sdcardfs_permission dereferences it -> kernel panic
+          p = 'kernel/fs/sdcardfs/inode.c'
+          s = open(p).read()
+          if 'if (IS_ERR(mnt))' not in s:
+              old = 'struct sdcardfs_inode_data *top = top_data_get(SDCARDFS_I(inode));'
+              assert old in s, 'sdcardfs_permission pattern not found'
+              new = ('struct sdcardfs_inode_data *top;\n\n'
+                     '\tif (IS_ERR(mnt))\n'
+                     '\t\treturn PTR_ERR(mnt);\n'
+                     '\ttop = top_data_get(SDCARDFS_I(inode));')
+              s = s.replace(old, new, 1)
+              open(p, 'w').write(s)
+              print('sdcardfs IS_ERR(mnt) fix applied')
+          else:
+              print('sdcardfs IS_ERR(mnt) already present')
+          PY
+          python3 - <<'PY'
           # FT5X06 is disabled for A1 (gt9xx_qc used); if branch has wake_gestures.c,
           # it needs a scr_suspended_ft stub (RebornKernel-O-64 has no wake_gestures.c)
           import os

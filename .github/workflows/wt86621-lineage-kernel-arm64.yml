@@ -1,0 +1,131 @@
+name: wt86621 arm64 kernel (Redmi2BR lineage-15.1-64 + A1 DT)
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 'Redmi2BR kernel branch'
+        default: 'lineage-15.1-64'
+      defconfig:
+        description: 'arm64 defconfig name'
+        default: 'lineageos_wt88047_64_defconfig'
+      a1src_branch:
+        description: 'affggh kernel branch providing A1 DT & gt9xx_qc'
+        default: 'lineage-17.1'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone kernels
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 -b "${{ inputs.branch }}" https://github.com/Redmi2BR/android_kernel_wingtech_msm8916_64 kernel
+          git clone --depth 1 -b "${{ inputs.a1src_branch }}" https://github.com/affggh/android_kernel_wingtech_msm8916 a1src
+          git -C kernel log --oneline -3
+
+      - name: Add A1 DT and touch driver to arm64 tree
+        run: |
+          set -euxo pipefail
+          # A1 device tree
+          cp a1src/arch/arm/boot/dts/qcom/msm8916-wt86621.dts kernel/arch/arm/boot/dts/qcom/
+          cp -a a1src/arch/arm/boot/dts/qcom/wt86621 kernel/arch/arm/boot/dts/qcom/
+          grep -q 'msm8916-wt86621.dtb' kernel/arch/arm/boot/dts/qcom/Makefile || \
+            sed -i '/msm8916-wt88047.dtb/a dtb-$(CONFIG_ARCH_MSM8916) += msm8916-wt86621.dtb' kernel/arch/arm/boot/dts/qcom/Makefile
+          grep -n 'wt86621' kernel/arch/arm/boot/dts/qcom/Makefile
+          # A1 goodix driver (gt9xx_qc)
+          cp -a a1src/drivers/input/touchscreen/gt9xx_qc kernel/drivers/input/touchscreen/
+          python3 - <<'PY'
+          p = 'kernel/drivers/input/touchscreen/Kconfig'
+          s = open(p).read()
+          if 'config TOUCHSCREEN_GT9XX_QC' not in s:
+              block = '''config TOUCHSCREEN_GT9XX_QC
+          	bool "Goodix touchpanel (Wingtech variant)"
+          	depends on I2C
+          	help
+          	  Say Y here if you have a Goodix GT9xx touchscreen (Wingtech variant).
+
+          '''
+              idx = s.rfind('endif')
+              assert idx != -1
+              s = s[:idx] + block + 'source "drivers/input/touchscreen/gt9xx_qc/Kconfig"\n\n' + s[idx:]
+              open(p, 'w').write(s)
+              print('touchscreen Kconfig patched')
+          p = 'kernel/drivers/input/touchscreen/Makefile'
+          s = open(p).read()
+          if 'gt9xx_qc' not in s:
+              s += '\nobj-$(CONFIG_TOUCHSCREEN_GT9XX_QC)\t+= gt9xx_qc/\n'
+              open(p, 'w').write(s)
+              print('touchscreen Makefile patched')
+          PY
+          # defconfig: A1 touch, disable FT5X06, f2fs xattr, ipv6/hw_random
+          p="kernel/arch/arm64/configs/${{ inputs.defconfig }}"
+          sed -i 's/^CONFIG_TOUCHSCREEN_FT5X06=y/# CONFIG_TOUCHSCREEN_FT5X06 is not set/' "$p"
+          cat >> "$p" <<'DEF'
+          CONFIG_TOUCHSCREEN_GT9XX_QC=y
+          CONFIG_GT9XX_TOUCHPANEL_QC_DRIVER=y
+          CONFIG_F2FS_FS_XATTR=y
+          CONFIG_F2FS_FS_POSIX_ACL=y
+          CONFIG_F2FS_CHECK_FS=y
+          CONFIG_IPV6=y
+          CONFIG_HW_RANDOM=y
+          CONFIG_HW_RANDOM_MSM=y
+          DEF
+          grep -n -E 'GT9XX|FT5X06|F2FS|IPV6=|HW_RANDOM' "$p" | tail -20
+
+      - name: Toolchain (aarch64 gcc 4.9)
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 https://github.com/DirtyUnicorns/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 tc || \
+            git clone --depth 1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 tc
+          sudo ln -sf /lib/x86_64-linux-gnu/libmpfr.so.6 /usr/lib/x86_64-linux-gnu/libmpfr.so.4 || true
+          sudo ldconfig || true
+          ./tc/bin/aarch64-linux-android-gcc --version | head -2
+
+      - name: Build arm64 kernel and DT
+        run: |
+          set -o pipefail
+          cd kernel
+          export ARCH=arm64
+          export CROSS_COMPILE="$GITHUB_WORKSPACE/tc/bin/aarch64-linux-android-"
+          sed -i 's/-Wno-sign-compare/-Wno-sign-compare -fcommon/' scripts/dtc/Makefile || true
+          make "${{ inputs.defconfig }}" -j"$(nproc --all)" 2>&1 | tail -3
+          { make -j"$(nproc --all)" CC="${CROSS_COMPILE}gcc" HOSTCFLAGS="-Wall -O2 -fomit-frame-pointer -fcommon" Image.gz; echo "KERNEL_EXIT=$?"; } 2>&1 | tee ../kernel.log | tail -25
+          # Try kernel dtbs first; fallback to manual cpp+dtc if qcom dtb wasn't built
+          make -j"$(nproc --all)" CC="${CROSS_COMPILE}gcc" HOSTCFLAGS="-Wall -O2 -fomit-frame-pointer -fcommon" dtbs 2>&1 | tee -a ../kernel.log | tail -15 || true
+          DTB=$(find arch/arm64/boot/dts arch/arm/boot/dts -name 'msm8916-wt86621.dtb' 2>/dev/null | head -1 || true)
+          if [ -z "$DTB" ]; then
+            echo "dtbs target did not produce wt86621 dtb, trying manual dtc"
+            cpp -nostdinc -I include -I arch/arm/boot/dts -I arch/arm/boot/dts/include -I arch/arm/boot/dts/qcom -undef -D__DTS__ -x assembler-with-cpp arch/arm/boot/dts/qcom/msm8916-wt86621.dts -o ../msm8916-wt86621.dts.pre
+            scripts/dtc/dtc -I dts -O dtb -o ../msm8916-wt86621.dtb ../msm8916-wt86621.dts.pre
+            DTB=../msm8916-wt86621.dtb
+          fi
+          echo "DTB=$DTB"
+          ls -la arch/arm64/boot/Image.gz arch/arm64/boot/Image "$DTB" 2>/dev/null || true
+
+      - name: Publish to pub branch
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/pubout
+          cp kernel/arch/arm64/boot/Image.gz /tmp/pubout/ 2>/dev/null || true
+          cp kernel/arch/arm64/boot/Image /tmp/pubout/ 2>/dev/null || true
+          find kernel/arch/arm64/boot/dts kernel/arch/arm/boot/dts -maxdepth 3 -name 'msm8916-wt86621*.dtb' -exec cp {} /tmp/pubout/ \; 2>/dev/null || true
+          cp msm8916-wt86621.dtb /tmp/pubout/ 2>/dev/null || true
+          cp kernel.log /tmp/pubout/ 2>/dev/null || true
+          [ -n "$(ls -A /tmp/pubout 2>/dev/null)" ] || echo NO_OUTPUT > /tmp/pubout/NOTE.txt
+          ls -la /tmp/pubout
+          sha256sum /tmp/pubout/* || true
+          D="$(mktemp -d)"
+          git -C "$D" init -q
+          git -C "$D" config user.email ci@local
+          git -C "$D" config user.name ci
+          cp -a /tmp/pubout/. "$D"/
+          git -C "$D" add -A
+          git -C "$D" commit -qm "pub arm64 ${{ github.run_id }}"
+          git -C "$D" push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "HEAD:refs/heads/pub-${{ github.run_id }}"

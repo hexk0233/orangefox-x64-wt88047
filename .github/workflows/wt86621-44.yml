@@ -72,6 +72,38 @@ jobs:
           grep -n 'wt86621' kernel/arch/arm/boot/dts/qcom/Makefile
           ls -la kernel/arch/arm/boot/dts/qcom/wt86621/
 
+      - name: Add qpnp vibrator driver and enable config
+        run: |
+          set -euxo pipefail
+          cp agents/wt86621/qpnp-vibrator-44.c kernel/drivers/platform/msm/qpnp-vibrator.c
+          python3 - <<'PY'
+          p = 'kernel/drivers/platform/msm/Kconfig'
+          s = open(p).read()
+          if 'config QPNP_VIBRATOR' not in s:
+              block = "config QPNP_VIBRATOR\n\ttristate \"Vibrator support for QPNP PMIC\"\n\tdepends on OF && REGMAP\n\thelp\n\t  QPNP PMIC vibrator driver using Android timed output.\n\n"
+              i = s.rfind('endmenu')
+              assert i >= 0
+              s = s[:i] + block + s[i:]
+              open(p, 'w').write(s)
+          p = 'kernel/drivers/platform/msm/Makefile'
+          s = open(p).read()
+          if 'qpnp-vibrator.o' not in s:
+              if not s.endswith('\n'):
+                  s += '\n'
+              s += 'obj-$(CONFIG_QPNP_VIBRATOR) += qpnp-vibrator.o\n'
+              open(p, 'w').write(s)
+          p = 'kernel/arch/arm64/configs/lineageos_a37f_defconfig'
+          s = open(p).read()
+          for c in ['CONFIG_QPNP_VIBRATOR=y', 'CONFIG_ANDROID_TIMED_OUTPUT=y']:
+              if c not in s:
+                  if not s.endswith('\n'):
+                      s += '\n'
+                  s += c + '\n'
+          open(p, 'w').write(s)
+          print('vibrator driver + config added')
+          PY
+          grep -n 'QPNP_VIBRATOR\|qpnp-vibrator.o' kernel/drivers/platform/msm/Kconfig kernel/drivers/platform/msm/Makefile kernel/arch/arm64/configs/lineageos_a37f_defconfig
+
       - name: Toolchain (aarch64 gcc 4.9)
         run: |
           set -euxo pipefail

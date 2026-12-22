@@ -1,0 +1,23 @@
+# Redmi 2 (wt88047, MSM8916, arm64, Linux 3.10): minimal configuration for
+# bringing Skyward's UI up beside OrangeFox's recovery service in one
+# recovery boot. Only the fields the UI needs are given.
+[device]
+codename = "wt88047"
+brand = "Xiaomi"
+model = "Redmi 2"
+ab = false
+soc = { hans = "骁龙410 (MSM8916)", hant = "驍龍410 (MSM8916)", en = "Snapdragon 410 (MSM8916)" }
+os_version_prop = "ro.build.display.id"
+
+[display]
+width = 720
+height = 1280
+density = 320
+diagonal = 4.7
+corner_radius = 0
+
+[modules]
+load = []
+
+[touch]
+writes = []

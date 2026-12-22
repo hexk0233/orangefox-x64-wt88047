@@ -928,6 +928,7 @@ pub mod fb {
     use std::os::fd::AsRawFd;
 
     const FBIOGET_VSCREENINFO: libc::c_ulong = 0x4600;
+    const FBIOGET_FSCREENINFO: libc::c_ulong = 0x4602;
     const FBIOPAN_DISPLAY: libc::c_ulong = 0x4606;
 
     #[repr(C)]
@@ -972,6 +973,26 @@ pub mod fb {
         reserved: [u32; 4],
     }
 
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct FixInfo {
+        id: [u8; 16],
+        smem_start: libc::c_ulong,
+        smem_len: u32,
+        type_: u32,
+        type_aux: u32,
+        visual: u32,
+        xpanstep: u16,
+        ypanstep: u16,
+        ywrapstep: u16,
+        line_length: u32,
+        mmio_start: libc::c_ulong,
+        mmio_len: u32,
+        accel: u32,
+        capabilities: u16,
+        reserved: [u16; 2],
+    }
+
     #[derive(Clone, Copy, Debug)]
     enum Channels {
         Rgba,
@@ -992,6 +1013,31 @@ pub mod fb {
 
     unsafe impl Send for FbSurface {}
 
+    fn copy_rows(canvas: &Canvas, dst: &mut [u8], pitch: usize, xoff: usize, ybase: usize, h: u32, channels: Channels) -> Result<()> {
+        let row = canvas.w as usize * 4;
+        if canvas.data.len() < row * h as usize {
+            return Err(anyhow!("canvas data is {} bytes, wanted {}", canvas.data.len(), row * h as usize));
+        }
+        for y in 0..h as usize {
+            let src = &canvas.data[y * row..(y + 1) * row];
+            let start = (ybase + y) * pitch + xoff * 4;
+            let end = start + row;
+            if end > dst.len() {
+                return Err(anyhow!("framebuffer write {start}..{end} is past the mapped {} bytes", dst.len()));
+            }
+            let out = &mut dst[start..end];
+            match channels {
+                Channels::Rgba => out.copy_from_slice(src),
+                Channels::Bgra => {
+                    for (o, s) in out.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0) {
+                        *o = [s[2], s[1], s[0], s[3]];
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     impl FbSurface {
         pub fn open(path: &str) -> Result<Self> {
             let file = OpenOptions::new().read(true).write(true).open(path).with_context(|| format!("open {path}"))?;
@@ -999,6 +1045,10 @@ pub mod fb {
             let mut info: ScreenInfo = unsafe { std::mem::zeroed() };
             if unsafe { libc::ioctl(fd, FBIOGET_VSCREENINFO as _, &mut info) } < 0 {
                 return Err(std::io::Error::last_os_error()).with_context(|| format!("read the framebuffer size of {path}"));
+            }
+            let mut fix: FixInfo = unsafe { std::mem::zeroed() };
+            if unsafe { libc::ioctl(fd, FBIOGET_FSCREENINFO as _, &mut fix) } < 0 {
+                return Err(std::io::Error::last_os_error()).with_context(|| format!("read the framebuffer layout of {path}"));
             }
             if info.xres == 0 || info.yres == 0 {
                 return Err(anyhow!("{path} reports no size"));
@@ -1009,14 +1059,21 @@ pub mod fb {
             let (w, h) = (info.xres, info.yres);
             let xv = if info.xres_virtual >= w { info.xres_virtual } else { w };
             let yv = if info.yres_virtual >= h { info.yres_virtual } else { h };
-            let pitch = xv as usize * 4;
-            let len = pitch * yv as usize;
+            let row = w as usize * 4;
+            // The driver's line_length is authoritative: it may include
+            // padding beyond xres_virtual * 4 on some fb drivers.
+            let pitch = if fix.line_length as usize >= row { fix.line_length as usize } else { xv as usize * 4 };
+            let need = pitch * yv as usize;
+            let len = if fix.smem_len as usize >= need { fix.smem_len as usize } else { need };
             let channels = if info.red.offset == 0 && info.blue.offset == 16 { Channels::Rgba } else { Channels::Bgra };
             let map = unsafe { libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_SHARED, fd, 0) };
             if map == libc::MAP_FAILED {
                 return Err(std::io::Error::last_os_error()).with_context(|| format!("map {path}"));
             }
-            let summary = format!("fbdev {path} {w}x{h} virtual {xv}x{yv} offset ({},{}) {pitch} bytes a row, {channels:?}", info.xoffset, info.yoffset);
+            let summary = format!(
+                "fbdev {path} {w}x{h} virtual {xv}x{yv} offset ({},{}) line_length {} smem_len {} pitch {pitch} {channels:?}",
+                info.xoffset, info.yoffset, fix.line_length, fix.smem_len
+            );
             Ok(FbSurface { file, info, map: map.cast(), len, w, h, pitch, channels, summary })
         }
 
@@ -1060,36 +1117,53 @@ pub mod fb {
             if (canvas.w, canvas.h) != (self.w, self.h) {
                 return Err(anyhow!("canvas {}x{} does not match the display {}x{}", canvas.w, canvas.h, self.w, self.h));
             }
-            // A recovery UI (TWRP/OFox minui) may leave the framebuffer panned
-            // to the second half when yres_virtual is 2 * yres. Read the
-            // region the panel currently scans and write there; writing to
-            // offset 0 only would stay hidden behind the recovery frame.
             let mut info = self.info;
             unsafe { libc::ioctl(self.file.as_raw_fd(), FBIOGET_VSCREENINFO as _, &mut info) };
             let xv = if info.xres_virtual >= self.w { info.xres_virtual } else { self.w };
             let yv = if info.yres_virtual >= self.h { info.yres_virtual } else { self.h };
-            let pitch = xv as usize * 4;
+            let pitch = self.pitch;
             let mut xoff = info.xoffset as usize;
-            let mut yoff = info.yoffset as usize;
-            if xoff + self.w as usize > xv as usize { xoff = 0; }
-            if yoff + self.h as usize > yv as usize { yoff = 0; }
-            if pitch * yv as usize > self.len { xoff = 0; yoff = 0; }
-            let row = self.w as usize * 4;
-            let dst = unsafe { std::slice::from_raw_parts_mut(self.map, self.len) };
-            for y in 0..self.h as usize {
-                let src = &canvas.data[y * row..(y + 1) * row];
-                let start = (yoff + y) * pitch + xoff * 4;
-                let out = &mut dst[start..start + row];
-                match self.channels {
-                    Channels::Rgba => out.copy_from_slice(src),
-                    Channels::Bgra => {
-                        for (o, s) in out.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0) {
-                            *o = [s[2], s[1], s[0], s[3]];
-                        }
-                    }
-                }
+            if xoff + self.w as usize > xv as usize {
+                xoff = 0;
             }
-            unsafe { libc::ioctl(self.file.as_raw_fd(), FBIOPAN_DISPLAY as _, &mut info) };
+            let mut yoff = info.yoffset as usize;
+            if yoff + self.h as usize > yv as usize {
+                yoff = 0;
+            }
+            let row = self.w as usize * 4;
+            let can_double = yv >= self.h * 2;
+            let (target_y, pan_y) = if can_double {
+                let back = if yoff == 0 { self.h as usize } else { 0 };
+                if back + self.h as usize <= yv as usize && (back + self.h as usize) * pitch + xoff * 4 + row <= self.len {
+                    (back, Some(back as u32))
+                } else {
+                    (yoff, None)
+                }
+            } else {
+                (yoff, None)
+            };
+            let dst = unsafe { std::slice::from_raw_parts_mut(self.map, self.len) };
+            copy_rows(canvas, dst, pitch, xoff, target_y, self.h, self.channels)?;
+            if let Some(back) = pan_y {
+                let mut v = info;
+                v.xoffset = xoff as u32;
+                v.yoffset = back;
+                let r = unsafe { libc::ioctl(self.file.as_raw_fd(), FBIOPAN_DISPLAY as _, &mut v) };
+                if r < 0 {
+                    // Panning refused: write to the region the panel scans.
+                    let dst = unsafe { std::slice::from_raw_parts_mut(self.map, self.len) };
+                    copy_rows(canvas, dst, pitch, xoff, yoff, self.h, self.channels)?;
+                    let mut v = info;
+                    v.xoffset = xoff as u32;
+                    v.yoffset = yoff as u32;
+                    unsafe { libc::ioctl(self.file.as_raw_fd(), FBIOPAN_DISPLAY as _, &mut v) };
+                }
+            } else {
+                let mut v = info;
+                v.xoffset = xoff as u32;
+                v.yoffset = yoff as u32;
+                unsafe { libc::ioctl(self.file.as_raw_fd(), FBIOPAN_DISPLAY as _, &mut v) };
+            }
             Ok(())
         }
 

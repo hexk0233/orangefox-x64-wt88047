@@ -1016,7 +1016,7 @@ pub mod fb {
             if map == libc::MAP_FAILED {
                 return Err(std::io::Error::last_os_error()).with_context(|| format!("map {path}"));
             }
-            let summary = format!("fbdev {path} {w}x{h} {pitch} bytes a row, {channels:?}");
+            let summary = format!("fbdev {path} {w}x{h} virtual {xv}x{yv} offset ({},{}) {pitch} bytes a row, {channels:?}", info.xoffset, info.yoffset);
             Ok(FbSurface { file, info, map: map.cast(), len, w, h, pitch, channels, summary })
         }
 
@@ -1060,11 +1060,26 @@ pub mod fb {
             if (canvas.w, canvas.h) != (self.w, self.h) {
                 return Err(anyhow!("canvas {}x{} does not match the display {}x{}", canvas.w, canvas.h, self.w, self.h));
             }
+            // A recovery UI (TWRP/OFox minui) may leave the framebuffer panned
+            // to the second half when yres_virtual is 2 * yres. Read the
+            // region the panel currently scans and write there; writing to
+            // offset 0 only would stay hidden behind the recovery frame.
+            let mut info = self.info;
+            unsafe { libc::ioctl(self.file.as_raw_fd(), FBIOGET_VSCREENINFO as _, &mut info) };
+            let xv = if info.xres_virtual >= self.w { info.xres_virtual } else { self.w };
+            let yv = if info.yres_virtual >= self.h { info.yres_virtual } else { self.h };
+            let pitch = xv as usize * 4;
+            let mut xoff = info.xoffset as usize;
+            let mut yoff = info.yoffset as usize;
+            if xoff + self.w as usize > xv as usize { xoff = 0; }
+            if yoff + self.h as usize > yv as usize { yoff = 0; }
+            if pitch * yv as usize > self.len { xoff = 0; yoff = 0; }
             let row = self.w as usize * 4;
             let dst = unsafe { std::slice::from_raw_parts_mut(self.map, self.len) };
             for y in 0..self.h as usize {
                 let src = &canvas.data[y * row..(y + 1) * row];
-                let out = &mut dst[y * self.pitch..y * self.pitch + row];
+                let start = (yoff + y) * pitch + xoff * 4;
+                let out = &mut dst[start..start + row];
                 match self.channels {
                     Channels::Rgba => out.copy_from_slice(src),
                     Channels::Bgra => {
@@ -1074,8 +1089,6 @@ pub mod fb {
                     }
                 }
             }
-            // Ask the driver to show what was written, where it supports it.
-            let mut info = self.info;
             unsafe { libc::ioctl(self.file.as_raw_fd(), FBIOPAN_DISPLAY as _, &mut info) };
             Ok(())
         }

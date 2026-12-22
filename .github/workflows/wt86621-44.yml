@@ -59,6 +59,22 @@ jobs:
           };'''
           assert old in s, 'memory block not found'
           s = s.replace(old, new)
+          needle = 'compatible = "qcom,msm8x16-audio-codec";'
+          assert needle in s, 'sound node not found'
+          if 'csr_gp_io_mux_mic_ctl' not in s:
+              out = []
+              for line in s.splitlines(True):
+                  out.append(line)
+                  if needle in line:
+                      ind = line[:len(line) - len(line.lstrip())]
+                      out.append(ind + 'reg = <0x7702000 0x4>,\n')
+                      out.append(ind + '      <0x7702004 0x4>,\n')
+                      out.append(ind + '      <0x7702008 0x4>;\n')
+                      out.append(ind + 'reg-names = "csr_gp_io_mux_mic_ctl",\n')
+                      out.append(ind + '            "csr_gp_io_mux_spkr_ctl",\n')
+                      out.append(ind + '            "csr_gp_io_lpaif_pri_pcm_pri_mode_muxsel";\n')
+                      out.append(ind + 'qcom,msm-mclk-freq = <9600000>;\n')
+              s = ''.join(out)
           open(p, 'w').write(s)
           p = 'kernel/arch/arm/boot/dts/qcom/Makefile'
           s = open(p).read()

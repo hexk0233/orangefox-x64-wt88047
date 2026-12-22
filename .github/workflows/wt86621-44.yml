@@ -1,0 +1,140 @@
+name: wt86621 4.4 kernel (Megh-Rana Oppo A37 port + A1 minimal DT)
+
+on:
+  workflow_dispatch:
+    inputs:
+      defconfig:
+        description: 'kernel defconfig'
+        default: 'lineageos_a37f_defconfig'
+      a1src_branch:
+        description: 'affggh kernel branch providing A1 DT'
+        default: 'lineage-17.1'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clone kernels
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 -b msm8916-4.4 https://github.com/Megh-Rana/kernel_oppo_msm8916-4.4 kernel
+          git clone --depth 1 -b "${{ inputs.a1src_branch }}" https://github.com/affggh/android_kernel_wingtech_msm8916 a1src
+          git -C kernel log --oneline -3
+
+      - name: Add A1 DTS to 4.4 tree
+        run: |
+          set -euxo pipefail
+          cp a1src/arch/arm/boot/dts/qcom/msm8916-wt86621.dts kernel/arch/arm/boot/dts/qcom/
+          cp -a a1src/arch/arm/boot/dts/qcom/wt86621 kernel/arch/arm/boot/dts/qcom/
+          python3 - <<'PY'
+          p = 'kernel/arch/arm/boot/dts/qcom/wt86621/msm8916-wt86621.dtsi'
+          s = open(p).read()
+          s = s.replace('#include "msm8916-camera-sensor-wt86621.dtsi"\n', '')
+          s = s.replace('#include "msm-pm8916-wt86621.dtsi"\n', '')
+          old = '''/ {
+          	memory {
+          		pstore_reserve_mem: pstore_reserve_region@0 {
+          			linux,reserve-contiguous-region;
+          			linux,reserve-region;
+          			linux,remove-completely;
+          			reg = <0x0 0x8c400000 0x0 0x00100000>;
+          			label = "pstore_reserve_mem";
+          		};
+          	};
+          };'''
+          new = '''/ {
+          	reserved-memory {
+          		pstore_reserve_mem: pstore_reserve_region@0 {
+          			compatible = "removed-dma-pool";
+          			no-map;
+          			reg = <0x0 0x8c400000 0x0 0x00100000>;
+          		};
+          	};
+          };'''
+          assert old in s, 'memory block not found'
+          s = s.replace(old, new)
+          open(p, 'w').write(s)
+          p = 'kernel/arch/arm/boot/dts/qcom/Makefile'
+          s = open(p).read()
+          if 'msm8916-wt86621.dtb' not in s:
+              needle = 'dtb-$(CONFIG_ARCH_MSM8916) += msm8916-mtp-15399.dtb'
+              assert needle in s, 'Makefile anchor not found'
+              s = s.replace(needle, needle + '\ndtb-$(CONFIG_ARCH_MSM8916) += msm8916-wt86621.dtb', 1)
+              open(p, 'w').write(s)
+          print('A1 DTS patched')
+          PY
+          grep -n 'wt86621' kernel/arch/arm/boot/dts/qcom/Makefile
+          ls -la kernel/arch/arm/boot/dts/qcom/wt86621/
+
+      - name: Toolchain (aarch64 gcc 4.9)
+        run: |
+          set -euxo pipefail
+          git clone --depth 1 https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 "$HOME/tc" || \
+            git clone --depth 1 https://github.com/DirtyUnicorns/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9 "$HOME/tc"
+          sudo ln -sf /lib/x86_64-linux-gnu/libmpfr.so.6 /usr/lib/x86_64-linux-gnu/libmpfr.so.4 || true
+          sudo ldconfig || true
+          "$HOME/tc/bin/aarch64-linux-android-gcc" --version | head -2
+
+      - name: Build Image.gz and dtbs
+        run: |
+          set -euxo pipefail
+          cd kernel
+          export ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$HOME/tc/bin/aarch64-linux-android-"
+          make HOSTCFLAGS="-fcommon" "${{ inputs.defconfig }}" 2>&1 | tee "$HOME/kernel.log"
+          make HOSTCFLAGS="-fcommon" -j"$(nproc --all)" Image.gz 2>&1 | tee -a "$HOME/kernel.log"
+          ls -l arch/arm64/boot/Image.gz arch/arm64/boot/Image
+          make HOSTCFLAGS="-fcommon" -j"$(nproc --all)" dtbs 2>&1 | tee -a "$HOME/kernel.log" || true
+          DTB=$(find arch/arm64/boot/dts arch/arm/boot/dts -name 'msm8916-wt86621.dtb' 2>/dev/null | head -1 || true)
+          if [ -z "$DTB" ]; then
+            echo "dtbs target did not produce wt86621 dtb, trying manual cpp+dtc"
+            cpp -nostdinc -I include -I arch/arm/boot/dts -I arch/arm/boot/dts/include -I arch/arm/boot/dts/qcom -I arch/arm/boot/dts/qcom/wt86621 -undef -D__DTS__ -x assembler-with-cpp arch/arm/boot/dts/qcom/msm8916-wt86621.dts -o "$HOME/msm8916-wt86621.dts.pre"
+            DTC=$(find scripts/dtc -maxdepth 1 -name dtc -type f 2>/dev/null | head -1 || true)
+            test -n "$DTC"
+            "$DTC" -I dts -O dtb -o "$HOME/dtb-raw.dtb" "$HOME/msm8916-wt86621.dts.pre"
+            DTB="$HOME/dtb-raw.dtb"
+          fi
+          cp -f "$DTB" "$HOME/dtb-raw.dtb"
+          ls -l "$HOME/dtb-raw.dtb"
+          echo "BUILD_OK"
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arm64-44-build
+          path: |
+            kernel/arch/arm64/boot/Image.gz
+            kernel/arch/arm64/boot/Image
+            kernel/vmlinux
+            /home/runner/dtb-raw.dtb
+            /home/runner/kernel.log
+          if-no-files-found: warn
+
+      - name: Publish to pub branch
+        if: always()
+        run: |
+          set -euxo pipefail
+          mkdir -p /tmp/pubout
+          cp kernel/arch/arm64/boot/Image.gz /tmp/pubout/ 2>/dev/null || true
+          cp kernel/arch/arm64/boot/Image /tmp/pubout/ 2>/dev/null || true
+          cp kernel/vmlinux /tmp/pubout/ 2>/dev/null || true
+          cp "$HOME/dtb-raw.dtb" /tmp/pubout/ 2>/dev/null || true
+          cp "$HOME/kernel.log" /tmp/pubout/ 2>/dev/null || true
+          find kernel/arch/arm64/boot/dts kernel/arch/arm/boot/dts -name 'msm8916-wt86621*.dtb' -exec cp {} /tmp/pubout/ \; 2>/dev/null || true
+          [ -n "$(ls -A /tmp/pubout 2>/dev/null)" ] || echo NO_OUTPUT > /tmp/pubout/NOTE.txt
+          ls -la /tmp/pubout
+          sha256sum /tmp/pubout/* || true
+          D="$(mktemp -d)"
+          git -C "$D" init -q
+          git -C "$D" config user.email ci@local
+          git -C "$D" config user.name ci
+          cp -a /tmp/pubout/. "$D"/
+          git -C "$D" add -A
+          git -C "$D" commit -qm "pub 44 arm64 ${{ github.run_id }}"
+          git -C "$D" push -q "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "HEAD:refs/heads/pub-${{ github.run_id }}"

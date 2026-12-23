@@ -196,3 +196,38 @@ for c in ['CONFIG_IP_NF_NAT=y', 'CONFIG_IP6_NF_NAT=y', 'CONFIG_IP_NF_TARGET_MASQ
         s += c + '\n'
 open(p, 'w').write(s)
 print('patched defconfig NAT')
+
+# ---- A1 Goodix gt9xx_qc touchscreen wiring (4.4 tree) ----
+p = 'kernel/drivers/input/touchscreen/Kconfig'
+s = open(p).read()
+if 'TOUCHSCREEN_GT9XX_QC' not in s:
+    anchor = 'endif\nsource "drivers/input/touchscreen/synaptics_oppo/Kconfig"'
+    assert anchor in s, 'touch Kconfig anchor missing'
+    block = ('config TOUCHSCREEN_GT9XX_QC\n'
+             '\tbool "Goodix touchpanel (Wingtech variant)"\n'
+             '\tdepends on I2C\n'
+             '\thelp\n'
+             '\t  Say Y here if you have a Goodix GT9xx touchscreen.\n\n'
+             'source "drivers/input/touchscreen/gt9xx_qc/Kconfig"\n\n')
+    s = s.replace(anchor, block + anchor, 1)
+    open(p, 'w').write(s)
+    print('patched touchscreen Kconfig')
+
+p = 'kernel/drivers/input/touchscreen/Makefile'
+s = open(p).read()
+if 'gt9xx_qc/' not in s:
+    if not s.endswith('\n'):
+        s += '\n'
+    s += 'obj-$(CONFIG_TOUCHSCREEN_GT9XX_QC) += gt9xx_qc/\n'
+    open(p, 'w').write(s)
+    print('patched touchscreen Makefile')
+
+p = 'kernel/arch/arm64/configs/lineageos_a37f_defconfig'
+s = open(p).read()
+for c in ['CONFIG_TOUCHSCREEN_GT9XX_QC=y', 'CONFIG_GT9XX_TOUCHPANEL_QC_DRIVER=y']:
+    if c not in s:
+        if not s.endswith('\n'):
+            s += '\n'
+        s += c + '\n'
+open(p, 'w').write(s)
+print('patched touchscreen defconfig')

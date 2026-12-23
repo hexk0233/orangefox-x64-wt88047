@@ -26,6 +26,8 @@ jobs:
           git clone --depth 1 -b msm8916-4.4 https://github.com/Megh-Rana/kernel_oppo_msm8916-4.4 kernel
           git clone --depth 1 -b "${{ inputs.a1src_branch }}" https://github.com/affggh/android_kernel_wingtech_msm8916 a1src
           git -C kernel log --oneline -3
+          cp -a a1src/drivers/input/touchscreen/gt9xx_qc kernel/drivers/input/touchscreen/gt9xx_qc
+          ls -la kernel/drivers/input/touchscreen/gt9xx_qc
 
       - name: Patch legacy QSEECOM ioctl ABI and netfilter NAT config
         run: |

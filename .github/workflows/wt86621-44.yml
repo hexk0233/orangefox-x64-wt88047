@@ -150,7 +150,7 @@ jobs:
           lines = open(p).read().splitlines()
           def setopt(k, v):
               global lines
-              lines = [l for l in lines if l != 'CONFIG_%s=%s' % (k, v) and not l.startswith('CONFIG_%s=' % k) and l != '# CONFIG_%s is not set' % k]
+              lines = [l for l in lines if not l.startswith('CONFIG_%s=' % k) and l != '# CONFIG_%s is not set' % k]
               lines.append('# CONFIG_%s is not set' % k if v == 'n' else 'CONFIG_%s=%s' % (k, v))
           setopt('CMA_SIZE_MBYTES', '8')
           for h in ['HZ_100', 'HZ_250', 'HZ_1000']:
@@ -164,16 +164,8 @@ jobs:
           # cpu-boost: enable input boost by default (Reborn has scheduler input boost)
           cb = 'kernel/drivers/cpufreq/cpu-boost.c'
           t = open(cb).read()
-          old = '''\tfor_each_possible_cpu(cpu) {
-\t\ts = &per_cpu(sync_info, cpu);
-\t\ts->cpu = cpu;
-\t}'''
-          new = '''\tfor_each_possible_cpu(cpu) {
-\t\ts = &per_cpu(sync_info, cpu);
-\t\ts->cpu = cpu;
-\t\ts->input_boost_freq = 998400;
-\t}
-\tinput_boost_enabled = true;'''
+          old = "\tfor_each_possible_cpu(cpu) {\n\t\ts = &per_cpu(sync_info, cpu);\n\t\ts->cpu = cpu;\n\t}"
+          new = "\tfor_each_possible_cpu(cpu) {\n\t\ts = &per_cpu(sync_info, cpu);\n\t\ts->cpu = cpu;\n\t\ts->input_boost_freq = 998400;\n\t}\n\tinput_boost_enabled = true;"
           if old not in t:
               raise SystemExit('cpu-boost pattern not found')
           t = t.replace(old, new)

@@ -551,6 +551,22 @@ if os.path.exists(p):
         print('adapted msm_iommu_sec.c ops to 4.4 domain_alloc/domain_free')
     open(p, 'w').write(s)
 
+# ---- prima: cfg80211_vendor_event_alloc >=3.18 needs wdev argument ----
+p = 'kernel/drivers/staging/prima/CORE/HDD/inc/wlan_hdd_cfg80211.h'
+if os.path.exists(p):
+    s = open(p).read()
+    old = '    return cfg80211_vendor_event_alloc(wiphy, approxlen, event_idx, gfp);\n'
+    if old in s:
+        new = ('#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3,18,0))\n'
+               '    return cfg80211_vendor_event_alloc(wiphy, wdev, approxlen, event_idx, gfp);\n'
+               '#else\n'
+               '    return cfg80211_vendor_event_alloc(wiphy, approxlen, event_idx, gfp);\n'
+               '#endif\n')
+        s = s.replace(old, new, 1)
+        open(p, 'w').write(s)
+        print('patched prima cfg80211_vendor_event_alloc wdev arg')
+
+
 
 
 

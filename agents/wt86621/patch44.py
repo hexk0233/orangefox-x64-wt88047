@@ -591,6 +591,52 @@ if os.path.exists(p):
         open(p, 'w').write(s)
         print('patched prima cfg80211_connect_bss timeout_reason for 4.4')
 
+# ---- prima: 4.4 rate_info.bw replaces RATE_INFO_FLAGS_40/80; STATION_INFO_* -> BIT(NL80211_STA_INFO_*) ----
+import re as _re
+p = 'kernel/drivers/staging/prima/CORE/HDD/src/wlan_hdd_cfg80211.c'
+if os.path.exists(p):
+    s = open(p).read()
+    s2 = s.replace('sinfo->txrate.flags |= RATE_INFO_FLAGS_80_MHZ_WIDTH;',
+                   'sinfo->txrate.bw = RATE_INFO_BW_80;')
+    s2 = s2.replace('sinfo->txrate.flags |= RATE_INFO_FLAGS_40_MHZ_WIDTH;',
+                    'sinfo->txrate.bw = RATE_INFO_BW_40;')
+    if s2 != s:
+        open(p, 'w').write(s2)
+        s = s2
+        print('patched prima txrate 40/80 bw for 4.4')
+    if 'RATE_INFO_FLAGS_80_MHZ_WIDTH' in s or 'RATE_INFO_FLAGS_40_MHZ_WIDTH' in s:
+        defs = ('#ifndef RATE_INFO_FLAGS_40_MHZ_WIDTH\n'
+                '#define RATE_INFO_FLAGS_40_MHZ_WIDTH BIT(2)\n'
+                '#endif\n'
+                '#ifndef RATE_INFO_FLAGS_80_MHZ_WIDTH\n'
+                '#define RATE_INFO_FLAGS_80_MHZ_WIDTH BIT(3)\n'
+                '#endif\n')
+        if '#define RATE_INFO_FLAGS_80_MHZ_WIDTH' not in s:
+            s = defs + s
+            open(p, 'w').write(s)
+            print('added legacy RATE_INFO_FLAGS_40/80 compat macros (vendor attr)')
+
+_sta_map = {}
+for _n in ['INACTIVE_TIME', 'RX_BYTES', 'TX_BYTES', 'LLID', 'PLID',
+           'PLINK_STATE', 'SIGNAL', 'TX_BITRATE', 'RX_PACKETS',
+           'TX_PACKETS', 'TX_RETRIES', 'TX_FAILED', 'SIGNAL_AVG',
+           'RX_BITRATE', 'BSS_PARAM', 'CONNECTED_TIME', 'STA_FLAGS',
+           'BEACON_LOSS', 'RX_BYTES64', 'TX_BYTES64', 'RX_DROP_MISC']:
+    _sta_map['STATION_INFO_' + _n] = 'BIT(NL80211_STA_INFO_' + _n + ')'
+_sta_re = _re.compile(r'\bSTATION_INFO_[A-Z0-9_]+\b')
+for _f in _glob.glob('kernel/drivers/staging/prima/**/*.c', recursive=True):
+    _s = open(_f, errors='ignore').read()
+    if 'STATION_INFO_' not in _s:
+        continue
+    def _rep(m):
+        k = m.group(0)
+        return _sta_map.get(k, k)
+    _s2 = _sta_re.sub(_rep, _s)
+    if _s2 != _s:
+        open(_f, 'w').write(_s2)
+        print('mapped STATION_INFO_* -> BIT(NL80211_STA_INFO_*) in', _f)
+
+
 
 
 

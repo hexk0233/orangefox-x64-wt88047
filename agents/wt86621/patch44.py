@@ -566,6 +566,18 @@ if os.path.exists(p):
         open(p, 'w').write(s)
         print('patched prima cfg80211_vendor_event_alloc wdev arg')
 
+# ---- prima: 4.4 removed STATION_INFO_ASSOC_REQ_IES flag ----
+p = 'kernel/drivers/staging/prima/CORE/HDD/src/wlan_hdd_hostapd.c'
+if os.path.exists(p):
+    s = open(p).read()
+    old = 'staInfo->filled |= STATION_INFO_ASSOC_REQ_IES;'
+    if old in s:
+        s = s.replace(old,
+                      '/* 4.4: nl80211 checks assoc_req_ies_len directly */', 1)
+        open(p, 'w').write(s)
+        print('patched prima STATION_INFO_ASSOC_REQ_IES for 4.4')
+
+
 
 
 

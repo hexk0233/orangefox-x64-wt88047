@@ -75,6 +75,11 @@ jobs:
                       out.append(ind + '            "csr_gp_io_lpaif_pri_pcm_pri_mode_muxsel";\n')
                       out.append(ind + 'qcom,msm-mclk-freq = <9600000>;\n')
               s = ''.join(out)
+          if '<&pcm2>' not in s:
+              s = s.replace('<&pcm0>, <&pcm1>, <&voip>', '<&pcm0>, <&pcm1>, <&pcm2>, <&voip>')
+          if '"msm-pcm-dsp.2"' not in s:
+              s = s.replace('"msm-pcm-dsp.1",', '"msm-pcm-dsp.1", "msm-pcm-dsp.2",')
+          assert '<&pcm2>' in s and '"msm-pcm-dsp.2"' in s, 'pcm2 platform patch failed'
           open(p, 'w').write(s)
           p = 'kernel/arch/arm/boot/dts/qcom/Makefile'
           s = open(p).read()

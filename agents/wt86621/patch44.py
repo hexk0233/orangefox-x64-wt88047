@@ -447,5 +447,49 @@ if os.path.exists(p):
     elif 'iommu_group_find' in s:
         print('WARN: iommu_group_find still present in msm_iommu_domains.c')
 
+# ---- 4.4 iommu_ops uses domain_alloc/domain_free instead of domain_init/domain_destroy ----
+p = 'kernel/drivers/iommu/msm_iommu-v1.c'
+if os.path.exists(p):
+    s = open(p).read()
+    if '.domain_alloc = msm_iommu_domain_alloc' not in s:
+        anchor = 'static struct iommu_ops msm_iommu_ops = {'
+        assert anchor in s, 'msm_iommu_ops anchor missing'
+        wrappers = (
+            'static struct iommu_domain *msm_iommu_domain_alloc(unsigned type)\n'
+            '{\n'
+            '\tstruct iommu_domain *domain;\n'
+            '\n'
+            '\tif (type != IOMMU_DOMAIN_UNMANAGED)\n'
+            '\t\treturn NULL;\n'
+            '\tdomain = kzalloc(sizeof(*domain), GFP_KERNEL);\n'
+            '\tif (!domain)\n'
+            '\t\treturn NULL;\n'
+            '\tif (msm_iommu_domain_init(domain)) {\n'
+            '\t\tkfree(domain);\n'
+            '\t\treturn NULL;\n'
+            '\t}\n'
+            '\treturn domain;\n'
+            '}\n'
+            '\n'
+            'static void msm_iommu_domain_free(struct iommu_domain *domain)\n'
+            '{\n'
+            '\tmsm_iommu_domain_destroy(domain);\n'
+            '\tkfree(domain);\n'
+            '}\n'
+            '\n'
+        )
+        s = s.replace(anchor, wrappers + anchor, 1)
+        old = ('\t.domain_init = msm_iommu_domain_init,\n'
+               '\t.domain_destroy = msm_iommu_domain_destroy,\n')
+        new = ('\t.domain_alloc = msm_iommu_domain_alloc,\n'
+               '\t.domain_free = msm_iommu_domain_free,\n')
+        assert old in s, 'domain_init/destroy ops fields missing'
+        s = s.replace(old, new, 1)
+        s = s.replace('\t.map_range = msm_iommu_map_range,\n'
+                      '\t.unmap_range = msm_iommu_unmap_range,\n', '')
+        open(p, 'w').write(s)
+        print('adapted msm_iommu-v1.c ops to 4.4 domain_alloc/domain_free')
+
+
 
 

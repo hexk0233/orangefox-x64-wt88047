@@ -27,6 +27,13 @@ jobs:
           git clone --depth 1 -b "${{ inputs.a1src_branch }}" https://github.com/affggh/android_kernel_wingtech_msm8916 a1src
           git -C kernel log --oneline -3
 
+      - name: Patch legacy QSEECOM ioctl ABI and netfilter NAT config
+        run: |
+          set -euxo pipefail
+          python3 agents/wt86621/patch44.py
+          grep -n 'LEGACY\|qseecom_legacy_abi' kernel/include/uapi/linux/qseecom.h kernel/drivers/misc/qseecom.c | head -30
+          grep -n 'IP_NF.*NAT\|MASQUERADE\|REDIRECT\|NETMAP' kernel/arch/arm64/configs/lineageos_a37f_defconfig | tail -12
+
       - name: Add A1 DTS to 4.4 tree
         run: |
           set -euxo pipefail

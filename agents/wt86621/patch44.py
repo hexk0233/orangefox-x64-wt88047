@@ -1,0 +1,198 @@
+#!/usr/bin/env python3
+# Patch 4.4 kernel for old 3.10/5.1 vendor libQSEEComAPI ioctl ABI + netfilter NAT
+import sys
+
+p = 'kernel/include/uapi/linux/qseecom.h'
+s = open(p).read()
+if 'qseecom_load_img_req_legacy' not in s:
+    anchor = 'struct qseecom_set_sb_mem_param_req {'
+    assert anchor in s, 'header anchor missing'
+    legacy = (
+        'struct qseecom_load_img_req_legacy {\n'
+        '\tuint32_t mdt_len;\n'
+        '\tuint32_t img_len;\n'
+        '\tint32_t  ifd_data_fd;\n'
+        '\tchar     img_name[32];\n'
+        '\tint app_id;\n'
+        '};\n\n'
+        'struct qseecom_qseos_app_load_query_legacy {\n'
+        '\tchar app_name[32];\n'
+        '\tint app_id;\n'
+        '};\n\n'
+    )
+    s = s.replace(anchor, legacy + anchor, 1)
+    bs = chr(92)
+    macro = '#define QSEECOM_IOCTL_APP_LOADED_QUERY_REQ ' + bs + '\n\t_IOWR(QSEECOM_IOC_MAGIC, 15, struct qseecom_qseos_app_load_query)\n'
+    assert macro in s, 'macro anchor missing'
+    add = (
+        '#define QSEECOM_IOCTL_LOAD_APP_REQ_LEGACY ' + bs + '\n'
+        '\t_IOWR(QSEECOM_IOC_MAGIC, 7, struct qseecom_load_img_req_legacy)\n\n'
+        '#define QSEECOM_IOCTL_APP_LOADED_QUERY_REQ_LEGACY ' + bs + '\n'
+        '\t_IOWR(QSEECOM_IOC_MAGIC, 15, struct qseecom_qseos_app_load_query_legacy)\n'
+    )
+    s = s.replace(macro, macro + '\n' + add, 1)
+    open(p, 'w').write(s)
+    print('patched header')
+
+p = 'kernel/drivers/misc/qseecom.c'
+s = open(p).read()
+if 'qseecom_legacy_abi' not in s:
+    old = 'static int qseecom_load_app(struct qseecom_dev_handle *data, void __user *argp)\n{\n'
+    new = ('/* qseecom_legacy_abi: compat old 36/48-byte ioctl structs */\n'
+           'static int qseecom_load_app(struct qseecom_dev_handle *data, void __user *argp, bool legacy)\n{\n'
+           '\tstruct qseecom_load_img_req_legacy legacy_req;\n')
+    assert old in s, 'load_app sig missing'
+    s = s.replace(old, new, 1)
+
+    old = ('\t/* Copy the relevant information needed for loading the image */\n'
+           '\tif (copy_from_user(&load_img_req,\n'
+           '\t\t\t\t(void __user *)argp,\n'
+           '\t\t\t\tsizeof(struct qseecom_load_img_req))) {\n'
+           '\t\tpr_err("copy_from_user failed\\n");\n'
+           '\t\treturn -EFAULT;\n'
+           '\t}\n')
+    new = ('\t/* Copy the relevant information needed for loading the image */\n'
+           '\tmemset(&load_img_req, 0, sizeof(load_img_req));\n'
+           '\tif (legacy) {\n'
+           '\t\tif (copy_from_user(&legacy_req, (void __user *)argp,\n'
+           '\t\t\t\t\tsizeof(legacy_req))) {\n'
+           '\t\t\tpr_err("copy_from_user failed\\n");\n'
+           '\t\t\treturn -EFAULT;\n'
+           '\t\t}\n'
+           '\t\tload_img_req.mdt_len = legacy_req.mdt_len;\n'
+           '\t\tload_img_req.img_len = legacy_req.img_len;\n'
+           '\t\tload_img_req.ifd_data_fd = legacy_req.ifd_data_fd;\n'
+           '\t\tmemcpy(load_img_req.img_name, legacy_req.img_name,\n'
+           '\t\t\t\t\tsizeof(legacy_req.img_name));\n'
+           '\t\tload_img_req.app_arch = ELFCLASS32;\n'
+           '\t} else if (copy_from_user(&load_img_req,\n'
+           '\t\t\t\t(void __user *)argp,\n'
+           '\t\t\t\tsizeof(struct qseecom_load_img_req))) {\n'
+           '\t\tpr_err("copy_from_user failed\\n");\n'
+           '\t\treturn -EFAULT;\n'
+           '\t}\n')
+    assert old in s, 'load_app copy block missing'
+    s = s.replace(old, new, 1)
+
+    old = ('\tload_img_req.app_id = app_id;\n'
+           '\tif (copy_to_user(argp, &load_img_req, sizeof(load_img_req))) {\n'
+           '\t\tpr_err("copy_to_user failed\\n");\n'
+           '\t\tret = -EFAULT;\n'
+           '\t\tif (first_time == true) {\n'
+           '\t\t\tspin_lock_irqsave(\n'
+           '\t\t\t\t&qseecom.registered_app_list_lock, flags);\n'
+           '\t\t\tlist_del(&entry->list);\n'
+           '\t\t\tspin_unlock_irqrestore(\n'
+           '\t\t\t\t&qseecom.registered_app_list_lock, flags);\n'
+           '\t\t\tkzfree(entry);\n'
+           '\t\t}\n'
+           '\t}\n')
+    new = ('\tload_img_req.app_id = app_id;\n'
+           '\tif (legacy) {\n'
+           '\t\tmemset(&legacy_req, 0, sizeof(legacy_req));\n'
+           '\t\tlegacy_req.mdt_len = load_img_req.mdt_len;\n'
+           '\t\tlegacy_req.img_len = load_img_req.img_len;\n'
+           '\t\tlegacy_req.ifd_data_fd = load_img_req.ifd_data_fd;\n'
+           '\t\tmemcpy(legacy_req.img_name, load_img_req.img_name,\n'
+           '\t\t\t\t\tsizeof(legacy_req.img_name));\n'
+           '\t\tlegacy_req.app_id = app_id;\n'
+           '\t}\n'
+           '\tif ((legacy && copy_to_user(argp, &legacy_req, sizeof(legacy_req))) ||\n'
+           '\t    (!legacy && copy_to_user(argp, &load_img_req, sizeof(load_img_req)))) {\n'
+           '\t\tpr_err("copy_to_user failed\\n");\n'
+           '\t\tret = -EFAULT;\n'
+           '\t\tif (first_time == true) {\n'
+           '\t\t\tspin_lock_irqsave(\n'
+           '\t\t\t\t&qseecom.registered_app_list_lock, flags);\n'
+           '\t\t\tlist_del(&entry->list);\n'
+           '\t\t\tspin_unlock_irqrestore(\n'
+           '\t\t\t\t&qseecom.registered_app_list_lock, flags);\n'
+           '\t\t\tkzfree(entry);\n'
+           '\t\t}\n'
+           '\t}\n')
+    assert old in s, 'load_app end block missing'
+    s = s.replace(old, new, 1)
+
+    old = ('static int qseecom_query_app_loaded(struct qseecom_dev_handle *data,\n'
+           '\t\t\t\t\tvoid __user *argp)\n{\n\n\tint32_t ret;\n')
+    new = ('static int qseecom_query_app_loaded(struct qseecom_dev_handle *data,\n'
+           '\t\t\t\t\tvoid __user *argp, bool legacy)\n{\n\n\tint32_t ret;\n'
+           '\tstruct qseecom_qseos_app_load_query_legacy legacy_req;\n')
+    assert old in s, 'query sig missing'
+    s = s.replace(old, new, 1)
+
+    old = ('\t/* Copy the relevant information needed for loading the image */\n'
+           '\tif (copy_from_user(&query_req,\n'
+           '\t\t\t\t(void __user *)argp,\n'
+           '\t\t\t\tsizeof(struct qseecom_qseos_app_load_query))) {\n'
+           '\t\tpr_err("copy_from_user failed\\n");\n'
+           '\t\treturn -EFAULT;\n'
+           '\t}\n')
+    new = ('\t/* Copy the relevant information needed for loading the image */\n'
+           '\tmemset(&query_req, 0, sizeof(query_req));\n'
+           '\tif (legacy) {\n'
+           '\t\tif (copy_from_user(&legacy_req, (void __user *)argp,\n'
+           '\t\t\t\t\tsizeof(legacy_req))) {\n'
+           '\t\t\tpr_err("copy_from_user failed\\n");\n'
+           '\t\t\treturn -EFAULT;\n'
+           '\t\t}\n'
+           '\t\tmemcpy(query_req.app_name, legacy_req.app_name,\n'
+           '\t\t\t\t\tsizeof(legacy_req.app_name));\n'
+           '\t\tquery_req.app_id = legacy_req.app_id;\n'
+           '\t} else if (copy_from_user(&query_req,\n'
+           '\t\t\t\t(void __user *)argp,\n'
+           '\t\t\t\tsizeof(struct qseecom_qseos_app_load_query))) {\n'
+           '\t\tpr_err("copy_from_user failed\\n");\n'
+           '\t\treturn -EFAULT;\n'
+           '\t}\n')
+    assert old in s, 'query copy block missing'
+    s = s.replace(old, new, 1)
+
+    old = ('\t\tif (copy_to_user(argp, &query_req, sizeof(query_req))) {\n'
+           '\t\t\tpr_err("copy_to_user failed\\n");\n'
+           '\t\t\treturn -EFAULT;\n'
+           '\t\t}\n')
+    new = ('\t\tif (legacy) {\n'
+           '\t\t\tmemset(&legacy_req, 0, sizeof(legacy_req));\n'
+           '\t\t\tmemcpy(legacy_req.app_name, query_req.app_name,\n'
+           '\t\t\t\t\tsizeof(legacy_req.app_name));\n'
+           '\t\t\tlegacy_req.app_id = query_req.app_id;\n'
+           '\t\t\tif (copy_to_user(argp, &legacy_req, sizeof(legacy_req))) {\n'
+           '\t\t\t\tpr_err("copy_to_user failed\\n");\n'
+           '\t\t\t\treturn -EFAULT;\n'
+           '\t\t\t}\n'
+           '\t\t} else if (copy_to_user(argp, &query_req, sizeof(query_req))) {\n'
+           '\t\t\tpr_err("copy_to_user failed\\n");\n'
+           '\t\t\treturn -EFAULT;\n'
+           '\t\t}\n')
+    assert old in s, 'query copy_to_user missing'
+    s = s.replace(old, new, 1)
+
+    old = '\tcase QSEECOM_IOCTL_LOAD_APP_REQ: {\n'
+    new = '\tcase QSEECOM_IOCTL_LOAD_APP_REQ:\n\tcase QSEECOM_IOCTL_LOAD_APP_REQ_LEGACY: {\n'
+    assert old in s, 'load case missing'
+    s = s.replace(old, new, 1)
+    old = '\t\tret = qseecom_load_app(data, argp);\n'
+    new = '\t\tret = qseecom_load_app(data, argp, cmd == QSEECOM_IOCTL_LOAD_APP_REQ_LEGACY);\n'
+    assert old in s, 'load call missing'
+    s = s.replace(old, new, 1)
+    old = '\tcase QSEECOM_IOCTL_APP_LOADED_QUERY_REQ: {\n'
+    new = '\tcase QSEECOM_IOCTL_APP_LOADED_QUERY_REQ:\n\tcase QSEECOM_IOCTL_APP_LOADED_QUERY_REQ_LEGACY: {\n'
+    assert old in s, 'query case missing'
+    s = s.replace(old, new, 1)
+    old = '\t\tret = qseecom_query_app_loaded(data, argp);\n'
+    new = '\t\tret = qseecom_query_app_loaded(data, argp, cmd == QSEECOM_IOCTL_APP_LOADED_QUERY_REQ_LEGACY);\n'
+    assert old in s, 'query call missing'
+    s = s.replace(old, new, 1)
+    open(p, 'w').write(s)
+    print('patched qseecom.c')
+
+p = 'kernel/arch/arm64/configs/lineageos_a37f_defconfig'
+s = open(p).read()
+for c in ['CONFIG_IP_NF_NAT=y', 'CONFIG_IP6_NF_NAT=y', 'CONFIG_IP_NF_TARGET_MASQUERADE=y', 'CONFIG_IP6_NF_TARGET_MASQUERADE=y', 'CONFIG_IP_NF_TARGET_REDIRECT=y', 'CONFIG_IP_NF_TARGET_NETMAP=y']:
+    if c not in s:
+        if not s.endswith('\n'):
+            s += '\n'
+        s += c + '\n'
+open(p, 'w').write(s)
+print('patched defconfig NAT')

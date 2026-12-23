@@ -97,6 +97,14 @@ jobs:
               assert needle in s, 'Makefile anchor not found'
               s = s.replace(needle, needle + '\ndtb-$(CONFIG_ARCH_MSM8916) += msm8916-wt86621.dtb', 1)
               open(p, 'w').write(s)
+          import glob, os
+          for fn in glob.glob('kernel/arch/arm/boot/dts/qcom/wt86621/*.dts*') + ['kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts']:
+              if os.path.exists(fn):
+                  s2 = open(fn).read()
+                  if 'qcom,cont-splash-enabled;' in s2:
+                      s2 = s2.replace('qcom,cont-splash-enabled;', '/* cont-splash disabled */')
+                      open(fn, 'w').write(s2)
+                      print('removed cont-splash:', fn)
           print('A1 DTS patched')
           PY
           grep -n 'wt86621' kernel/arch/arm/boot/dts/qcom/Makefile

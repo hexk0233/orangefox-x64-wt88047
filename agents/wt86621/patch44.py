@@ -242,3 +242,13 @@ if os.path.exists(gp):
     if s2 != s:
         open(gp, 'w').write(s2)
         print('patched gt9xx.c for 4.4 (usleep_range / sysfs 0664)')
+
+# ---- 4.4 mdss: fix uapi/kernel pipe_type enum mismatch (PIPE_TYPE_DMA was rejected as CURSOR) ----
+mp = 'kernel/drivers/video/fbdev/msm/mdss_mdp_overlay.c'
+if os.path.exists(mp):
+    s = open(mp).read()
+    old = 'if ((req->pipe_type == MDSS_MDP_PIPE_TYPE_CURSOR) &&'
+    if old in s:
+        s = s.replace(old, 'if ((req->pipe_type == PIPE_TYPE_CURSOR) &&', 1)
+        open(mp, 'w').write(s)
+        print('patched mdss cursor pipe_type check')

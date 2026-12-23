@@ -577,6 +577,21 @@ if os.path.exists(p):
         open(p, 'w').write(s)
         print('patched prima STATION_INFO_ASSOC_REQ_IES for 4.4')
 
+# ---- prima: 4.4 cfg80211_connect_bss has extra timeout_reason arg ----
+p = 'kernel/drivers/staging/prima/CORE/HDD/src/wlan_hdd_main.c'
+if os.path.exists(p):
+    s = open(p).read()
+    old = ('cfg80211_connect_bss(dev, bssid, bss, req_ie, req_ie_len,\n'
+           '        resp_ie, resp_ie_len, status, gfp);')
+    new = ('cfg80211_connect_bss(dev, bssid, bss, req_ie, req_ie_len,\n'
+           '        resp_ie, resp_ie_len, status, gfp,\n'
+           '        NL80211_TIMEOUT_UNSPECIFIED);')
+    if old in s:
+        s = s.replace(old, new, 1)
+        open(p, 'w').write(s)
+        print('patched prima cfg80211_connect_bss timeout_reason for 4.4')
+
+
 
 
 

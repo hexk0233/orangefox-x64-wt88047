@@ -231,3 +231,13 @@ for c in ['CONFIG_TOUCHSCREEN_GT9XX_QC=y', 'CONFIG_GT9XX_TOUCHPANEL_QC_DRIVER=y'
         s += c + '\n'
 open(p, 'w').write(s)
 print('patched touchscreen defconfig')
+
+# ---- gt9xx_qc 4.4 API fixes ----
+gp = 'kernel/drivers/input/touchscreen/gt9xx_qc/gt9xx.c'
+if os.path.exists(gp):
+    s = open(gp).read()
+    s2 = s.replace('usleep(RESET_DELAY_T3_US);', 'usleep_range(RESET_DELAY_T3_US, RESET_DELAY_T3_US + 100);')
+    s2 = s2.replace('DEVICE_ATTR(gesture, 0666,', 'DEVICE_ATTR(gesture, 0664,')
+    if s2 != s:
+        open(gp, 'w').write(s2)
+        print('patched gt9xx.c for 4.4 (usleep_range / sysfs 0664)')

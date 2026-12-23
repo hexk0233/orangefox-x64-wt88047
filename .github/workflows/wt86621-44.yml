@@ -142,7 +142,7 @@ jobs:
           PY
           grep -n 'QPNP_VIBRATOR\|qpnp-vibrator.o' kernel/drivers/platform/msm/Kconfig kernel/drivers/platform/msm/Makefile kernel/arch/arm64/configs/lineageos_a37f_defconfig
 
-      - name: Apply memory and performance tuning (Reborn-aligned)
+      - name: Apply memory and performance tuning (CMA 128 safe, HZ300, debug off, cpu-boost)
         run: |
           set -euxo pipefail
           python3 - <<'PY'
@@ -152,7 +152,7 @@ jobs:
               global lines
               lines = [l for l in lines if not l.startswith('CONFIG_%s=' % k) and l != '# CONFIG_%s is not set' % k]
               lines.append('# CONFIG_%s is not set' % k if v == 'n' else 'CONFIG_%s=%s' % (k, v))
-          setopt('CMA_SIZE_MBYTES', '8')
+          setopt('CMA_SIZE_MBYTES', '128')
           for h in ['HZ_100', 'HZ_250', 'HZ_1000']:
               setopt(h, 'n')
           setopt('HZ_300', 'y')

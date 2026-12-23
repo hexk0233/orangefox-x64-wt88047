@@ -386,4 +386,66 @@ if os.path.exists(p):
         open(p, 'w').write(s)
         print('patched msm_dma_iommu_mapping.c archdata.mapping guard')
 
+# ---- adapt CAF 3.18 MSM IOMMU to 4.4 iommu_domain/API ----
+import glob as _glob
+for _f in _glob.glob('kernel/drivers/iommu/msm_iommu*.c'):
+    _s = open(_f).read()
+    _s2 = _s.replace('domain->priv', 'domain->iova_cookie')
+    _s2 = _s2.replace('->base->priv', '->base->iova_cookie')
+    if _s2 != _s:
+        open(_f, 'w').write(_s2)
+        print('adapted domain private field in', _f)
+
+p = 'kernel/include/linux/iommu.h'
+s = open(p).read()
+if 'DOMAIN_ATTR_COHERENT_HTW_DISABLE' not in s:
+    anchor = '\tDOMAIN_ATTR_MAX,\n'
+    assert anchor in s, 'DOMAIN_ATTR_MAX anchor missing'
+    s = s.replace(anchor, '\tDOMAIN_ATTR_COHERENT_HTW_DISABLE,\n' + anchor, 1)
+    open(p, 'w').write(s)
+    print('added DOMAIN_ATTR_COHERENT_HTW_DISABLE to iommu.h')
+
+p = 'kernel/drivers/iommu/msm_iommu_domains.c'
+if os.path.exists(p):
+    s = open(p).read()
+    old_fn = ('struct iommu_domain *msm_iommu_domain_find(const char *name)\n'
+              '{\n'
+              '\tstruct iommu_group *group = iommu_group_find(name);\n'
+              '\n'
+              '\tif (!group)\n'
+              '\t\treturn NULL;\n'
+              '\treturn iommu_group_get_iommudata(group);\n'
+              '}')
+    new_fn = ('struct iommu_domain *msm_iommu_domain_find(const char *name)\n'
+              '{\n'
+              '\tstruct rb_node *n;\n'
+              '\tstruct msm_iova_data *node;\n'
+              '\tstruct iommu_domain *found = NULL;\n'
+              '\n'
+              '\tif (!name)\n'
+              '\t\treturn NULL;\n'
+              '\tmutex_lock(&domain_mutex);\n'
+              '\tfor (n = rb_first(&domain_root); n; n = rb_next(n)) {\n'
+              '\t\tstruct msm_iommu_priv *priv;\n'
+              '\t\tnode = rb_entry(n, struct msm_iova_data, node);\n'
+              '\t\tif (!node->domain)\n'
+              '\t\t\tcontinue;\n'
+              '\t\tpriv = node->domain->iova_cookie;\n'
+              '\t\tif (priv && priv->client_name &&\n'
+              '\t\t    !strcmp(priv->client_name, name)) {\n'
+              '\t\t\tfound = node->domain;\n'
+              '\t\t\tbreak;\n'
+              '\t\t}\n'
+              '\t}\n'
+              '\tmutex_unlock(&domain_mutex);\n'
+              '\treturn found;\n'
+              '}')
+    if old_fn in s:
+        s = s.replace(old_fn, new_fn, 1)
+        open(p, 'w').write(s)
+        print('replaced iommu_group_find with domain_root lookup')
+    elif 'iommu_group_find' in s:
+        print('WARN: iommu_group_find still present in msm_iommu_domains.c')
+
+
 

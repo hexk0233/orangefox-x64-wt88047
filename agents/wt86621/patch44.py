@@ -360,3 +360,30 @@ if os.path.exists(p):
     elif 'cont_splash_enabled) {' in s:
         print('mdss_fb backlight patch pattern found variant; check needed')
 
+# ---- clear cont_splash_enabled after overlay handoff so wake resets panel ----
+p = 'kernel/drivers/video/fbdev/msm/mdss_mdp_overlay.c'
+if os.path.exists(p):
+    s = open(p).read()
+    if 'DSH splash handoff complete' not in s:
+        anchor = '\tmdp5_data->dyn_pu_state = mfd->panel_info->partial_update_enabled;'
+        assert anchor in s, 'mdss overlay handoff anchor missing'
+        add = ('\t/* DSH splash handoff complete: allow wake panel reset & backlight */\n'
+               '\tif (mfd->panel_info->cont_splash_enabled)\n'
+               '\t\tmfd->panel_info->cont_splash_enabled = false;\n')
+        s = s.replace(anchor, add + anchor, 1)
+        open(p, 'w').write(s)
+        print('patched mdss_mdp_overlay.c: clear cont_splash_enabled after handoff')
+
+# ---- 4.4 dev_archdata has no .mapping unless ARM64_DMA_USE_IOMMU ----
+p = 'kernel/drivers/iommu/msm_dma_iommu_mapping.c'
+if os.path.exists(p):
+    s = open(p).read()
+    old = ('\tif (map->dev && map->dev->archdata.mapping)\n'
+           '\t\tdma_unmap_sg(map->dev, &map->sgl, 1, map->dir);')
+    if old in s and '#ifdef CONFIG_ARM64_DMA_USE_IOMMU' not in s:
+        new = ('#ifdef CONFIG_ARM64_DMA_USE_IOMMU\n' + old + '\n#endif')
+        s = s.replace(old, new, 1)
+        open(p, 'w').write(s)
+        print('patched msm_dma_iommu_mapping.c archdata.mapping guard')
+
+

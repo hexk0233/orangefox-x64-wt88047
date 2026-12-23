@@ -1,3 +1,4 @@
+import os
 #!/usr/bin/env python3
 # Patch 4.4 kernel for old 3.10/5.1 vendor libQSEEComAPI ioctl ABI + netfilter NAT
 import sys

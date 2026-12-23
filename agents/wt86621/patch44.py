@@ -344,36 +344,6 @@ if os.path.exists(p):
         open(p, 'w').write(s)
         print('patched kgsl_mmu.h guard to CONFIG_MSM_IOMMU')
 
-# ---- mdss_fb: cont_splash_enabled permanently blocked ALL backlight updates ----
-p = 'kernel/drivers/video/fbdev/msm/mdss_fb.c'
-if os.path.exists(p):
-    s = open(p).read()
-    old = ('\tif ((((mdss_fb_is_power_off(mfd) && mfd->dcm_state != DCM_ENTER)\n'
-           '\t\t|| !mfd->allow_bl_update) && !IS_CALIB_MODE_BL(mfd)) ||\n'
-           '\t\tmfd->panel_info->cont_splash_enabled) {')
-    new = ('\tif (((mdss_fb_is_power_off(mfd) && mfd->dcm_state != DCM_ENTER)\n'
-           '\t\t|| !mfd->allow_bl_update) && !IS_CALIB_MODE_BL(mfd)) {')
-    if old in s:
-        s = s.replace(old, new, 1)
-        open(p, 'w').write(s)
-        print('patched mdss_fb.c: cont_splash no longer blocks backlight')
-    elif 'cont_splash_enabled) {' in s:
-        print('mdss_fb backlight patch pattern found variant; check needed')
-
-# ---- clear cont_splash_enabled after overlay handoff so wake resets panel ----
-p = 'kernel/drivers/video/fbdev/msm/mdss_mdp_overlay.c'
-if os.path.exists(p):
-    s = open(p).read()
-    if 'DSH splash handoff complete' not in s:
-        anchor = '\tmdp5_data->dyn_pu_state = mfd->panel_info->partial_update_enabled;'
-        assert anchor in s, 'mdss overlay handoff anchor missing'
-        add = ('\t/* DSH splash handoff complete: allow wake panel reset & backlight */\n'
-               '\tif (mfd->panel_info->cont_splash_enabled)\n'
-               '\t\tmfd->panel_info->cont_splash_enabled = false;\n')
-        s = s.replace(anchor, add + anchor, 1)
-        open(p, 'w').write(s)
-        print('patched mdss_mdp_overlay.c: clear cont_splash_enabled after handoff')
-
 # ---- 4.4 dev_archdata has no .mapping unless ARM64_DMA_USE_IOMMU ----
 p = 'kernel/drivers/iommu/msm_dma_iommu_mapping.c'
 if os.path.exists(p):

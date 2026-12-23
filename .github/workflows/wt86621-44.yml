@@ -27,7 +27,10 @@ jobs:
           git clone --depth 1 -b "${{ inputs.a1src_branch }}" https://github.com/affggh/android_kernel_wingtech_msm8916 a1src
           git -C kernel log --oneline -3
           cp -a a1src/drivers/input/touchscreen/gt9xx_qc kernel/drivers/input/touchscreen/gt9xx_qc
+          cp -a a1src/drivers/staging/prima kernel/drivers/staging/prima
+          cp -a agents/wt86621/caf318_iommu/msm_iommu* kernel/drivers/iommu/
           ls -la kernel/drivers/input/touchscreen/gt9xx_qc
+          ls -la kernel/drivers/iommu/msm_iommu*
 
       - name: Patch legacy QSEECOM ioctl ABI and netfilter NAT config
         run: |
@@ -175,6 +178,33 @@ jobs:
           grep -nE 'CMA_SIZE_MBYTES|HZ_300|HZ_250|KALLSYMS_ALL|DYNAMIC_DEBUG|USB_GADGET_DEBUG|SCHEDSTATS|RCU_FAST_NO_HZ|WQ_POWER' kernel/arch/arm64/configs/lineageos_a37f_defconfig | tail -20
           grep -n 'input_boost_freq = 998400' kernel/drivers/cpufreq/cpu-boost.c
 
+      - name: Enable prima WLAN driver (A1 3.10 source, built-in)
+        run: |
+          set -euxo pipefail
+          python3 - <<'PY'
+          p = 'kernel/drivers/staging/Kconfig'
+          s = open(p).read()
+          if 'drivers/staging/prima/Kconfig' not in s:
+              s = s.replace('endif # STAGING', 'source "drivers/staging/prima/Kconfig"\n\nendif # STAGING')
+              open(p, 'w').write(s)
+          p = 'kernel/drivers/staging/Makefile'
+          s = open(p).read()
+          if 'CONFIG_PRONTO_WLAN' not in s:
+              open(p, 'a').write('\nobj-$(CONFIG_PRONTO_WLAN)\t+= prima/\n')
+          p = 'kernel/arch/arm64/configs/lineageos_a37f_defconfig'
+          s = open(p).read()
+          for k in ['PRONTO_WLAN', 'PRIMA_WLAN_LFR', 'PRIMA_WLAN_OKC', 'PRIMA_WLAN_11AC_HIGH_TP', 'WLAN_FEATURE_11W', 'WLAN_OFFLOAD_PACKETS', 'ENABLE_LINUX_REG', 'QCOM_TDLS', 'QCOM_VOWIFI_11R']:
+              line = 'CONFIG_%s=y' % k
+              if line not in s:
+                  s = s.replace('# CONFIG_%s is not set' % k, line)
+                  if line not in s:
+                      s += line + '\n'
+          open(p, 'w').write(s)
+          print('prima wlan wired')
+          PY
+          grep -n 'prima/Kconfig' kernel/drivers/staging/Kconfig
+          tail -3 kernel/drivers/staging/Makefile
+          grep -nE 'PRONTO_WLAN|PRIMA_WLAN|WLAN_FEATURE_11W|WLAN_OFFLOAD_PACKETS' kernel/arch/arm64/configs/lineageos_a37f_defconfig
       - name: Toolchain (aarch64 gcc 4.9)
         run: |
           set -euxo pipefail

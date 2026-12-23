@@ -286,3 +286,77 @@ for gpuf in ['kernel/drivers/gpu/msm/adreno.c',
             s = s.replace('pr_info(', 'pr_debug(')
             open(gpuf, 'w').write(s)
             print('silenced pr_info in', gpuf)
+
+# ---- MSM IOMMU v1 backport from CAF 3.18 (A1 KGSL/MDSS SMMU support) ----
+p = 'kernel/drivers/iommu/Kconfig'
+s = open(p).read()
+if 'config MSM_IOMMU\n' not in s:
+    block = (
+        'config MSM_IOMMU\n'
+        '\tbool "MSM IOMMU Support"\n'
+        '\tselect IOMMU_API\n'
+        '\thelp\n'
+        '\t  Support for the IOMMUs found on certain Qualcomm SoCs.\n\n'
+        'config MSM_IOMMU_V1\n'
+        '\tbool "MSM IOMMUv1 Support"\n'
+        '\tdepends on MSM_IOMMU\n'
+        '\tselect IOMMU_API\n'
+        '\thelp\n'
+        '\t  Support for the IOMMUs (v1) found on certain Qualcomm SoCs.\n\n'
+    )
+    anchor = 'endif # IOMMU_SUPPORT'
+    assert anchor in s, 'IOMMU Kconfig anchor missing'
+    s = s.replace(anchor, block + anchor, 1)
+    open(p, 'w').write(s)
+    print('patched iommu Kconfig')
+
+p = 'kernel/drivers/iommu/Makefile'
+s = open(p).read()
+if 'CONFIG_MSM_IOMMU' not in s:
+    if not s.endswith('\n'):
+        s += '\n'
+    s += 'obj-$(CONFIG_MSM_IOMMU) += msm_iommu.o msm_iommu_domains.o msm_iommu_mapping.o\n'
+    s += 'obj-$(CONFIG_MSM_IOMMU_V1) += msm_iommu-v1.o msm_iommu_dev-v1.o msm_iommu_sec.o\n'
+    s += 'obj-$(CONFIG_MSM_IOMMU_V1) += msm_iommu_pagetable_aarch64.o\n'
+    open(p, 'w').write(s)
+    print('patched iommu Makefile')
+
+p = 'kernel/arch/arm64/configs/lineageos_a37f_defconfig'
+s = open(p).read()
+lines = s.splitlines()
+def _setopt(k, v):
+    global lines
+    lines = [l for l in lines if not l.startswith('CONFIG_%s=' % k)
+             and l != '# CONFIG_%s is not set' % k]
+    lines.append('# CONFIG_%s is not set' % k if v == 'n'
+                 else 'CONFIG_%s=%s' % (k, v))
+_setopt('ARM_SMMU', 'n')
+_setopt('MSM_IOMMU', 'y')
+_setopt('MSM_IOMMU_V1', 'y')
+open(p, 'w').write('\n'.join(lines) + '\n')
+print('patched defconfig: MSM_IOMMU_V1=y, ARM_SMMU=n')
+
+p = 'kernel/drivers/gpu/msm/kgsl_mmu.h'
+if os.path.exists(p):
+    s = open(p).read()
+    if '#ifdef CONFIG_QCOM_IOMMU' in s:
+        s = s.replace('#ifdef CONFIG_QCOM_IOMMU', '#ifdef CONFIG_MSM_IOMMU', 1)
+        open(p, 'w').write(s)
+        print('patched kgsl_mmu.h guard to CONFIG_MSM_IOMMU')
+
+# ---- mdss_fb: cont_splash_enabled permanently blocked ALL backlight updates ----
+p = 'kernel/drivers/video/fbdev/msm/mdss_fb.c'
+if os.path.exists(p):
+    s = open(p).read()
+    old = ('\tif ((((mdss_fb_is_power_off(mfd) && mfd->dcm_state != DCM_ENTER)\n'
+           '\t\t|| !mfd->allow_bl_update) && !IS_CALIB_MODE_BL(mfd)) ||\n'
+           '\t\tmfd->panel_info->cont_splash_enabled) {')
+    new = ('\tif (((mdss_fb_is_power_off(mfd) && mfd->dcm_state != DCM_ENTER)\n'
+           '\t\t|| !mfd->allow_bl_update) && !IS_CALIB_MODE_BL(mfd)) {')
+    if old in s:
+        s = s.replace(old, new, 1)
+        open(p, 'w').write(s)
+        print('patched mdss_fb.c: cont_splash no longer blocks backlight')
+    elif 'cont_splash_enabled) {' in s:
+        print('mdss_fb backlight patch pattern found variant; check needed')
+

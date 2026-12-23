@@ -252,3 +252,37 @@ if os.path.exists(mp):
         s = s.replace(old, 'if ((req->pipe_type == PIPE_TYPE_CURSOR) &&', 1)
         open(mp, 'w').write(s)
         print('patched mdss cursor pipe_type check')
+
+# ---- I/O scheduler: default CFQ (noop caused high iowait under MediaScanner/UI) + slice_idle=0 ----
+p = 'kernel/arch/arm64/configs/lineageos_a37f_defconfig'
+s = open(p).read()
+if 'CONFIG_DEFAULT_NOOP=y' in s:
+    s = s.replace('CONFIG_DEFAULT_NOOP=y',
+                  '# CONFIG_DEFAULT_NOOP is not set\n'
+                  'CONFIG_DEFAULT_CFQ=y\n'
+                  'CONFIG_IOSCHED_CFQ=y\n'
+                  'CONFIG_IOSCHED_DEADLINE=y')
+    for line in ['CONFIG_DEFAULT_CFQ=y', 'CONFIG_IOSCHED_CFQ=y', 'CONFIG_IOSCHED_DEADLINE=y']:
+        if line not in s:
+            s += line + '\n'
+    open(p, 'w').write(s)
+    print('patched defconfig: default iosched CFQ')
+
+p = 'kernel/block/cfq-iosched.c'
+if os.path.exists(p):
+    s = open(p).read()
+    if 'static int cfq_slice_idle = HZ / 125;' in s:
+        s = s.replace('static int cfq_slice_idle = HZ / 125;',
+                      'static int cfq_slice_idle = 0;', 1)
+        open(p, 'w').write(s)
+        print('patched cfq_slice_idle=0')
+
+# ---- silence verbose KGSL pr_info spam (GPU wake logs 17 lines per resume) ----
+for gpuf in ['kernel/drivers/gpu/msm/adreno.c',
+             'kernel/drivers/gpu/msm/adreno_a3xx.c']:
+    if os.path.exists(gpuf):
+        s = open(gpuf).read()
+        if 'pr_info(' in s:
+            s = s.replace('pr_info(', 'pr_debug(')
+            open(gpuf, 'w').write(s)
+            print('silenced pr_info in', gpuf)

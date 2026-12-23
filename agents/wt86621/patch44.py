@@ -490,6 +490,68 @@ if os.path.exists(p):
         open(p, 'w').write(s)
         print('adapted msm_iommu-v1.c ops to 4.4 domain_alloc/domain_free')
 
+# ---- adapt msm_iommu_sec.c to 4.4 scm_get_feat_version + iommu_ops ----
+p = 'kernel/drivers/iommu/msm_iommu_sec.c'
+if os.path.exists(p):
+    s = open(p).read()
+    old = '\tversion = scm_get_feat_version(SCM_SVC_MP);\n'
+    if old in s:
+        new = ('\t{\n'
+               '\t\tu64 _ver = 0;\n'
+               '\t\tif (scm_get_feat_version(SCM_SVC_MP, &_ver))\n'
+               '\t\t\t_ver = 0;\n'
+               '\t\tversion = (u32)_ver;\n'
+               '\t}\n')
+        s = s.replace(old, new, 1)
+        print('adapted scm_get_feat_version(SCM_SVC_MP) for 4.4')
+    old = '\t\tu32 ver = scm_get_feat_version(SCM_SVC_SEC_CAMERA);\n'
+    if old in s:
+        new = ('\t\tu32 ver = 0;\n'
+               '\t\tu64 _ver = 0;\n'
+               '\t\tif (!scm_get_feat_version(SCM_SVC_SEC_CAMERA, &_ver))\n'
+               '\t\t\tver = (u32)_ver;\n')
+        s = s.replace(old, new, 1)
+        print('adapted scm_get_feat_version(SCM_SVC_SEC_CAMERA) for 4.4')
+    if '.domain_alloc = msm_iommu_sec_domain_alloc' not in s:
+        anchor = 'static struct iommu_ops msm_iommu_ops = {'
+        assert anchor in s, 'sec iommu_ops anchor missing'
+        wrappers = (
+            'static struct iommu_domain *msm_iommu_sec_domain_alloc(unsigned type)\n'
+            '{\n'
+            '\tstruct iommu_domain *domain;\n'
+            '\n'
+            '\tif (type != IOMMU_DOMAIN_UNMANAGED)\n'
+            '\t\treturn NULL;\n'
+            '\tdomain = kzalloc(sizeof(*domain), GFP_KERNEL);\n'
+            '\tif (!domain)\n'
+            '\t\treturn NULL;\n'
+            '\tif (msm_iommu_domain_init(domain)) {\n'
+            '\t\tkfree(domain);\n'
+            '\t\treturn NULL;\n'
+            '\t}\n'
+            '\treturn domain;\n'
+            '}\n'
+            '\n'
+            'static void msm_iommu_sec_domain_free(struct iommu_domain *domain)\n'
+            '{\n'
+            '\tmsm_iommu_domain_destroy(domain);\n'
+            '\tkfree(domain);\n'
+            '}\n'
+            '\n'
+        )
+        s = s.replace(anchor, wrappers + anchor, 1)
+        old = ('\t.domain_init = msm_iommu_domain_init,\n'
+               '\t.domain_destroy = msm_iommu_domain_destroy,\n')
+        new = ('\t.domain_alloc = msm_iommu_sec_domain_alloc,\n'
+               '\t.domain_free = msm_iommu_sec_domain_free,\n')
+        assert old in s, 'sec domain_init/destroy ops missing'
+        s = s.replace(old, new, 1)
+        s = s.replace('\t.map_range = msm_iommu_map_range,\n', '')
+        s = s.replace('\t.unmap_range = msm_iommu_unmap_range,\n', '')
+        print('adapted msm_iommu_sec.c ops to 4.4 domain_alloc/domain_free')
+    open(p, 'w').write(s)
+
+
 
 
 

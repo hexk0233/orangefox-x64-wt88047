@@ -28,9 +28,7 @@ jobs:
           git -C kernel log --oneline -3
           cp -a a1src/drivers/input/touchscreen/gt9xx_qc kernel/drivers/input/touchscreen/gt9xx_qc
           cp -a a1src/drivers/staging/prima kernel/drivers/staging/prima
-          cp -a agents/wt86621/caf318_iommu/msm_iommu* kernel/drivers/iommu/
           ls -la kernel/drivers/input/touchscreen/gt9xx_qc
-          ls -la kernel/drivers/iommu/msm_iommu*
 
       - name: Patch legacy QSEECOM ioctl ABI and netfilter NAT config
         run: |
@@ -108,6 +106,20 @@ jobs:
                       s2 = s2.replace('qcom,cont-splash-enabled;', '/* cont-splash disabled */')
                       open(fn, 'w').write(s2)
                       print('removed cont-splash:', fn)
+          p = 'kernel/arch/arm/boot/dts/qcom/msm8916-gpu.dtsi'
+          s = open(p).read()
+          old = '''\t\tgfx3d_user: gfx3d_user {\n\t\t\tcompatible = "qcom,smmu-kgsl-cb";\n\t\t\tqcom,gpu-offset = <0xa000>;\n\t\t};'''
+          new = '''\t\tgfx3d_user: gfx3d_user {\n\t\t\tcompatible = "qcom,smmu-kgsl-cb";\n\t\t\tqcom,gpu-offset = <0xa000>;\n\t\t\tiommus = <&gfx_iommu 0>;\n\t\t};'''
+          if old in s and 'iommus = <&gfx_iommu 0>' not in s:
+              s = s.replace(old, new, 1)
+              open(p, 'w').write(s)
+              print('patched msm8916-gpu.dtsi gfx3d_user iommus')
+          p = 'kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts'
+          s = open(p).read()
+          if 'gfx_iommu status ok' not in s:
+              s += '\n/* gfx_iommu status ok */\n&gfx_iommu {\n\tstatus = "ok";\n};\n'
+              open(p, 'w').write(s)
+              print('enabled gfx_iommu in A1 dts')
           print('A1 DTS patched')
           PY
           grep -n 'wt86621' kernel/arch/arm/boot/dts/qcom/Makefile

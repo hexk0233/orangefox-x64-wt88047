@@ -106,20 +106,6 @@ jobs:
                       s2 = s2.replace('qcom,cont-splash-enabled;', '/* cont-splash disabled */')
                       open(fn, 'w').write(s2)
                       print('removed cont-splash:', fn)
-          p = 'kernel/arch/arm/boot/dts/qcom/msm8916-gpu.dtsi'
-          s = open(p).read()
-          old = '''\t\tgfx3d_user: gfx3d_user {\n\t\t\tcompatible = "qcom,smmu-kgsl-cb";\n\t\t\tqcom,gpu-offset = <0xa000>;\n\t\t};'''
-          new = '''\t\tgfx3d_user: gfx3d_user {\n\t\t\tcompatible = "qcom,smmu-kgsl-cb";\n\t\t\tqcom,gpu-offset = <0xa000>;\n\t\t\tiommus = <&gfx_iommu 0>;\n\t\t};'''
-          if old in s and 'iommus = <&gfx_iommu 0>' not in s:
-              s = s.replace(old, new, 1)
-              open(p, 'w').write(s)
-              print('patched msm8916-gpu.dtsi gfx3d_user iommus')
-          p = 'kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts'
-          s = open(p).read()
-          if 'gfx_iommu status ok' not in s:
-              s += '\n/* gfx_iommu status ok */\n&gfx_iommu {\n\tstatus = "ok";\n};\n'
-              open(p, 'w').write(s)
-              print('enabled gfx_iommu in A1 dts')
           print('A1 DTS patched')
           PY
           grep -n 'wt86621' kernel/arch/arm/boot/dts/qcom/Makefile
@@ -211,9 +197,13 @@ jobs:
                   s = s.replace('# CONFIG_%s is not set' % k, line)
                   if line not in s:
                       s += line + '\n'
+          import re as _re
+          s = _re.sub(r'^CONFIG_LOCALVERSION=.*\n', '', s, flags=_re.M)
+          s = 'CONFIG_LOCALVERSION="-a1-clean-wifi"\n' + s
           open(p, 'w').write(s)
           print('prima wlan wired')
           PY
+          grep -n 'CONFIG_LOCALVERSION' kernel/arch/arm64/configs/lineageos_a37f_defconfig
           grep -n 'prima/Kconfig' kernel/drivers/staging/Kconfig
           tail -3 kernel/drivers/staging/Makefile
           grep -nE 'PRONTO_WLAN|PRIMA_WLAN|WLAN_FEATURE_11W|WLAN_OFFLOAD_PACKETS' kernel/arch/arm64/configs/lineageos_a37f_defconfig

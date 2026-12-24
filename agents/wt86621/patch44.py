@@ -464,3 +464,18 @@ if os.path.exists(p):
         s = s.replace(old, new, 1)
         print('instrumented arm_smmu_tlb_sync loop')
     open(p, 'w').write(s)
+
+# ---- fix: gfx_iommu needs qcom secure-config-access (use NS alias CR0 0x400 / GFSR 0x448) ----
+p = 'kernel/arch/arm/boot/dts/qcom/msm-iommu-v2.dtsi'
+if os.path.exists(p):
+    s = open(p).read()
+    if 'calxeda,smmu-secure-config-access' not in s:
+        old = '\t\tqcom,skip-init;\n\t\tqcom,no-smr-check;\n'
+        new = ('\t\tqcom,skip-init;\n\t\tqcom,no-smr-check;\n'
+               '\t\tcalxeda,smmu-secure-config-access;\n')
+        if old in s:
+            s = s.replace(old, new, 1)
+            open(p, 'w').write(s)
+            print('added calxeda,smmu-secure-config-access to gfx_iommu (NS alias regs)')
+        else:
+            print('WARN: msm-iommu-v2.dtsi anchor not found for secure-config-access')

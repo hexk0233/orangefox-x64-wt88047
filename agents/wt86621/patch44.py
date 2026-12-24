@@ -479,3 +479,34 @@ if os.path.exists(p):
             print('added calxeda,smmu-secure-config-access to gfx_iommu (NS alias regs)')
         else:
             print('WARN: msm-iommu-v2.dtsi anchor not found for secure-config-access')
+
+# ---- diag: skip zero GFSR write, use base+0 CR0 (no secure-config alias), print ID0, relaxed sCR0 write ----
+p = 'kernel/arch/arm/boot/dts/qcom/msm-iommu-v2.dtsi'
+if os.path.exists(p):
+    s = open(p).read()
+    if 'calxeda,smmu-secure-config-access;\n' in s:
+        s = s.replace('\t\tcalxeda,smmu-secure-config-access;\n', '')
+        open(p, 'w').write(s)
+        print('removed calxeda secure-config-access (use base+0 regs like 3.10)')
+p = 'kernel/drivers/iommu/arm-smmu.c'
+if os.path.exists(p):
+    s = open(p).read()
+    old = '\tpr_info("arm_smmu_reset: 1 read GFSR\\n");\n'
+    new = ('\tpr_info("arm_smmu_reset: 0 ID0=0x%x\\n", readl_relaxed(gr0_base + ARM_SMMU_GR0_ID0));\n'
+           '\tpr_info("arm_smmu_reset: 1 read GFSR\\n");\n')
+    if old in s:
+        s = s.replace(old, new, 1)
+        print('diag ID0 print added')
+    old = '\twritel(reg, ARM_SMMU_GR0_NS(smmu) + ARM_SMMU_GR0_sGFSR);\n'
+    new = '\tif (reg)\n\t\twritel(reg, ARM_SMMU_GR0_NS(smmu) + ARM_SMMU_GR0_sGFSR);\n\telse\n\t\tpr_info("arm_smmu_reset: GFSR zero, skip write\\n");\n'
+    if old in s:
+        s = s.replace(old, new, 1)
+        print('diag skipped zero GFSR write')
+    old = ('\twritel(reg, ARM_SMMU_GR0_NS(smmu) + ARM_SMMU_GR0_sCR0);\n'
+           '\tpr_info("arm_smmu_reset: 10 sCR0 written\\n");\n')
+    new = ('\twritel_relaxed(reg, ARM_SMMU_GR0_NS(smmu) + ARM_SMMU_GR0_sCR0);\n'
+           '\tpr_info("arm_smmu_reset: 10 sCR0 written(relaxed)\\n");\n')
+    if old in s:
+        s = s.replace(old, new, 1)
+        print('diag sCR0 write relaxed')
+    open(p, 'w').write(s)

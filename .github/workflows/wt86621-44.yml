@@ -199,7 +199,7 @@ jobs:
                       s += line + '\n'
           import re as _re
           s = _re.sub(r'^CONFIG_LOCALVERSION=.*\n', '', s, flags=_re.M)
-          s = 'CONFIG_LOCALVERSION="-a1-clean-wifi"\n' + s
+          s = 'CONFIG_LOCALVERSION="-a1-clean-wifi2"\n' + s
           open(p, 'w').write(s)
           print('prima wlan wired')
           PY

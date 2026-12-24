@@ -373,12 +373,13 @@ for _f in _glob.glob('kernel/drivers/staging/prima/**/*.c', recursive=True):
         open(_f, 'w').write(_s2)
         print('mapped STATION_INFO_* -> BIT(NL80211_STA_INFO_*) in', _f)
 
-
-
-
-
-
-
-
-
-
+# ---- prima: 4.4 arm64 arch_counter_get_cntpct() is BUG() (AArch64 mandates CNTVCT); use cntvct ----
+_pc_glob = _glob.glob('kernel/drivers/staging/prima/**/*.c', recursive=True) + _glob.glob('kernel/drivers/staging/prima/**/*.h', recursive=True)
+for _f in _pc_glob:
+    _s = open(_f, errors='ignore').read()
+    if 'arch_counter_get_cntpct' not in _s:
+        continue
+    _s2 = _s.replace('arch_counter_get_cntpct()', 'arch_counter_get_cntvct()')
+    if _s2 != _s:
+        open(_f, 'w').write(_s2)
+        print('replaced arch_counter_get_cntpct with cntvct in', _f)

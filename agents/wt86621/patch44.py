@@ -510,3 +510,22 @@ if os.path.exists(p):
         s = s.replace(old, new, 1)
         print('diag sCR0 write relaxed')
     open(p, 'w').write(s)
+
+# ---- fix: skip TLBIALLH (hypervisor/secure reg) in reset, only TLBIALLNSNH like 3.10 driver ----
+p = 'kernel/drivers/iommu/arm-smmu.c'
+if os.path.exists(p):
+    s = open(p).read()
+    old = ('\tpr_info("arm_smmu_reset: 3 TLBIALLH+TLBIALLNSNH\\n");\n'
+           '\twritel_relaxed(0, gr0_base + ARM_SMMU_GR0_TLBIALLH);\n'
+           '\twritel_relaxed(0, gr0_base + ARM_SMMU_GR0_TLBIALLNSNH);\n'
+           '\tpr_info("arm_smmu_reset: 4 TLBI done\\n");\n')
+    new = ('\tpr_info("arm_smmu_reset: 3a TLBIALLNSNH only\\n");\n'
+           '\twritel_relaxed(0, gr0_base + ARM_SMMU_GR0_TLBIALLNSNH);\n'
+           '\tpr_info("arm_smmu_reset: 3b TLBIALLNSNH done\\n");\n'
+           '\tpr_info("arm_smmu_reset: 4 TLBI done\\n");\n')
+    if old in s:
+        s = s.replace(old, new, 1)
+        open(p, 'w').write(s)
+        print('patched arm_smmu_reset: skip TLBIALLH, keep TLBIALLNSNH')
+    else:
+        print('WARN: TLBIALLH instrumentation anchor not found')

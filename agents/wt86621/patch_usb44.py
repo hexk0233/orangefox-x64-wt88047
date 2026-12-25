@@ -182,4 +182,72 @@ patch('kernel/arch/arm/boot/dts/qcom/msm8916.dtsi', [
 \t\tqcom,hsusb-otg-disable-reset;""", 'usb_otg extcon phandle'),
 ])
 
+
+# 4) UDC: do not force vbus_active on probe; do not touch suspended controller without VBUS
+patch('kernel/drivers/usb/chipidea/udc.c', [
+(
+r"""	pm_runtime_get_sync(&ci->gadget.dev);
+	ci->vbus_active = 1;
+	spin_lock_irqsave(&ci->lock, flags);
+	hw_device_reset(ci);
+	retval = hw_device_state(ci, ci->ep0out->qh.dma);
+	spin_unlock_irqrestore(&ci->lock, flags);
+	usb_udc_vbus_handler(&ci->gadget, true);
+
+	if (retval)
+		pm_runtime_put_sync(&ci->gadget.dev);
+
+	return retval;""",
+r"""	pm_runtime_get_sync(&ci->gadget.dev);
+	if (ci->vbus_active) {
+		spin_lock_irqsave(&ci->lock, flags);
+		hw_device_reset(ci);
+	} else {
+		usb_udc_vbus_handler(&ci->gadget, false);
+		pm_runtime_put_sync(&ci->gadget.dev);
+		return retval;
+	}
+
+	retval = hw_device_state(ci, ci->ep0out->qh.dma);
+	spin_unlock_irqrestore(&ci->lock, flags);
+	if (retval)
+		pm_runtime_put_sync(&ci->gadget.dev);
+
+	return retval;""", 'ci_udc_start only start hw when VBUS active'),
+(
+r"""	pr_info("ci_udc_pullup: is_on=%d, usb_phy=%p\n", is_on, ci->usb_phy);
+
+	if (is_on) {
+		ci_hdrc_enter_lpm(ci, false);""",
+r"""	pr_info("ci_udc_pullup: is_on=%d, usb_phy=%p\n", is_on, ci->usb_phy);
+
+	if (is_on && !ci->vbus_active) {
+		pr_info("ci_udc_pullup: vbus inactive, defer pullup");
+		return 0;
+	}
+
+	pm_runtime_get_sync(&ci->gadget.dev);
+
+	if (is_on) {
+		ci_hdrc_enter_lpm(ci, false);""", 'ci_udc_pullup defer without VBUS'),
+(
+r"""		if (ci->vbus_active) {
+			ci->vbus_active = 0;
+			usb_udc_vbus_handler(&ci->gadget, false);
+		}
+	}
+
+	return 0;
+}""",
+r"""		if (ci->vbus_active) {
+			ci->vbus_active = 0;
+			usb_udc_vbus_handler(&ci->gadget, false);
+		}
+	}
+
+	pm_runtime_put_sync(&ci->gadget.dev);
+	return 0;
+}""", 'ci_udc_pullup runtime pm put'),
+])
+
 print('USB/FFS patches applied OK')

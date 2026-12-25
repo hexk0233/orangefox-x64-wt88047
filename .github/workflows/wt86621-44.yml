@@ -183,6 +183,19 @@ jobs:
           assert oldb in s, 'pm8916_bms block not found'
           s = s.replace(oldb, newb, 1)
           open(p, 'w').write(s)
+          p = 'kernel/drivers/power/supply/qcom/qpnp-linear-charger.c'
+          s = open(p).read()
+          s = s.replace('power_supply_unregister(chip->usb_psy);', 'if (!IS_ERR_OR_NULL(chip->usb_psy)) power_supply_unregister(chip->usb_psy);')
+          s = s.replace('power_supply_unregister(chip->batt_psy);', 'if (!IS_ERR_OR_NULL(chip->batt_psy)) power_supply_unregister(chip->batt_psy);')
+          open(p, 'w').write(s)
+          p = 'kernel/drivers/usb/phy/phy-msm-usb.c'
+          s = open(p).read()
+          a = s.find('\t{\n\t\tstruct power_supply_config psy_cfg = {')
+          b = s.find('motg->reboot.notifier_call', a)
+          assert a > 0 and b > a, 'phy-msm-usb usb psy block not found'
+          s = s[:a] + '\tmotg->usb_psy = NULL; /* owned by qpnp-linear-charger */\n\n\t' + s[b:]
+          open(p, 'w').write(s)
+          print('phy-msm-usb usb psy registration skipped')
           print('bms/charger drivers + DT configured')
           PY
           grep -nE 'QPNP_VM_BMS|QPNP_LINEAR_CHARGER' kernel/drivers/power/supply/qcom/Kconfig kernel/drivers/power/supply/qcom/Makefile kernel/arch/arm64/configs/lineageos_a37f_defconfig

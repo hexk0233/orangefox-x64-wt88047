@@ -202,8 +202,9 @@ jobs:
           for h in ['HZ_100', 'HZ_250', 'HZ_1000']:
               setopt(h, 'n')
           setopt('HZ_300', 'y')
-          for d in ['KALLSYMS_ALL', 'DYNAMIC_DEBUG', 'USB_GADGET_DEBUG_FILES', 'USB_GADGET_DEBUG_FS', 'SCHEDSTATS']:
+          for d in ['DYNAMIC_DEBUG', 'USB_GADGET_DEBUG_FILES', 'USB_GADGET_DEBUG_FS', 'SCHEDSTATS']:
               setopt(d, 'n')
+          setopt('KALLSYMS_ALL', 'y')
           setopt('RCU_FAST_NO_HZ', 'y')
           setopt('WQ_POWER_EFFICIENT_DEFAULT', 'y')
           open(p, 'w').write('\n'.join(lines) + '\n')
@@ -282,6 +283,24 @@ jobs:
           cp -f "$DTB" "$HOME/dtb-raw.dtb"
           ls -l "$HOME/dtb-raw.dtb"
           echo "BUILD_OK"
+
+      - name: Inject APatch KernelPatch into kernel Image (CI auto-patch)
+        run: |
+          set -euxo pipefail
+          cd "$HOME"
+          curl -fsSL -o APatch-11307.apk "https://github.com/bmax121/APatch/releases/download/11307/APatch_11307_6ccd02f_HEAD-release-signed.apk"
+          unzip -p APatch-11307.apk assets/kpimg > kpimg-apatch
+          echo "6fe9b4af68193398410c94bb1d9a27a604d1cca99dad7b21cdb3db69049b05d5  kpimg-apatch" | sha256sum -c -
+          curl -fsSL -o kptools-linux "https://github.com/bmax121/KernelPatch/releases/download/0.14.0/kptools-linux"
+          echo "4964fe04a3e97da486417c408af7c7a2a789e7ce873d8dde9a6b9ce3ff3b64e2  kptools-linux" | sha256sum -c -
+          chmod +x kptools-linux
+          ./kptools-linux -p --image kernel/arch/arm64/boot/Image --kpimg kpimg-apatch --out "$HOME/Image.kp"
+          gzip -9 -n -c "$HOME/Image.kp" > "$HOME/Image.kp.gz"
+          ./kptools-linux -l -i "$HOME/Image.kp" | head -30
+          cp -f "$HOME/Image.kp" kernel/arch/arm64/boot/Image
+          cp -f "$HOME/Image.kp.gz" kernel/arch/arm64/boot/Image.gz
+          ls -l kernel/arch/arm64/boot/Image kernel/arch/arm64/boot/Image.gz
+          echo "APATCH_INJECT_OK"
 
       - name: Upload artifacts
         if: always()

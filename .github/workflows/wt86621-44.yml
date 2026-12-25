@@ -312,12 +312,12 @@ jobs:
           curl -fsSL -o kptools-linux-zig "https://github.com/bmax121/KernelPatch/releases/download/0.14.0/kptools-linux-zig"
           echo "4ec293568d8e672fd04c30bb543fea6a9d7aeec4456b84662da53515aeac9b99  kptools-linux-zig" | sha256sum -c -
           chmod +x kptools-linux-zig
-          ./kptools-linux-zig -p --image kernel/arch/arm64/boot/Image --kpimg kpimg-apatch --out "$HOME/Image.kp"
+          ./kptools-linux-zig -p --image "$GITHUB_WORKSPACE/kernel/arch/arm64/boot/Image" --kpimg kpimg-apatch --out "$HOME/Image.kp"
           gzip -9 -n -c "$HOME/Image.kp" > "$HOME/Image.kp.gz"
           ./kptools-linux-zig -l -i "$HOME/Image.kp" | head -30
-          cp -f "$HOME/Image.kp" kernel/arch/arm64/boot/Image
-          cp -f "$HOME/Image.kp.gz" kernel/arch/arm64/boot/Image.gz
-          ls -l kernel/arch/arm64/boot/Image kernel/arch/arm64/boot/Image.gz
+          cp -f "$HOME/Image.kp" "$GITHUB_WORKSPACE/kernel/arch/arm64/boot/Image"
+          cp -f "$HOME/Image.kp.gz" "$GITHUB_WORKSPACE/kernel/arch/arm64/boot/Image.gz"
+          ls -l "$GITHUB_WORKSPACE/kernel/arch/arm64/boot/Image" "$GITHUB_WORKSPACE/kernel/arch/arm64/boot/Image.gz"
           echo "APATCH_INJECT_OK"
 
       - name: Upload artifacts

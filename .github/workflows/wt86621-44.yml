@@ -143,6 +143,51 @@ jobs:
           PY
           grep -n 'QPNP_VIBRATOR\|qpnp-vibrator.o' kernel/drivers/platform/msm/Kconfig kernel/drivers/platform/msm/Makefile kernel/arch/arm64/configs/lineageos_a37f_defconfig
 
+      - name: Add qpnp vm-bms and linear charger drivers (4.9 backport)
+        run: |
+          set -euxo pipefail
+          cp agents/wt86621/bms44/qpnp-vm-bms.c agents/wt86621/bms44/qpnp-linear-charger.c agents/wt86621/bms44/batterydata-interface.c kernel/drivers/power/supply/qcom/
+          python3 - <<'PY'
+          p = 'kernel/drivers/power/supply/qcom/Kconfig'
+          s = open(p).read()
+          if 'config QPNP_VM_BMS' not in s:
+              add = 'config QPNP_VM_BMS\n\ttristate "QPNP Voltage-Mode Battery Monitoring System driver"\n\tdepends on MFD_SPMI_PMIC\n\thelp\n\t  QPNP voltage-mode BMS driver.\n\nconfig QPNP_LINEAR_CHARGER\n\ttristate "QPNP Linear Charger driver"\n\tdepends on MFD_SPMI_PMIC\n\tdepends on THERMAL_QPNP_ADC_TM\n\thelp\n\t  QPNP linear battery charger driver.\n\n'
+              i = s.rfind('endmenu')
+              assert i >= 0, 'qcom Kconfig endmenu not found'
+              s = s[:i] + add + s[i:]
+              open(p, 'w').write(s)
+          p = 'kernel/drivers/power/supply/qcom/Makefile'
+          s = open(p).read()
+          if 'CONFIG_QPNP_VM_BMS' not in s:
+              if not s.endswith('\n'):
+                  s += '\n'
+              s += 'obj-$(CONFIG_QPNP_VM_BMS) += qpnp-vm-bms.o batterydata-lib.o batterydata-interface.o\n'
+              s += 'obj-$(CONFIG_QPNP_LINEAR_CHARGER) += qpnp-linear-charger.o\n'
+              open(p, 'w').write(s)
+          p = 'kernel/arch/arm64/configs/lineageos_a37f_defconfig'
+          s = open(p).read()
+          for c in ['CONFIG_QPNP_VM_BMS=y', 'CONFIG_QPNP_LINEAR_CHARGER=y']:
+              if c not in s:
+                  if not s.endswith('\n'):
+                      s += '\n'
+                  s += c + '\n'
+          open(p, 'w').write(s)
+          p = 'kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts'
+          s = open(p).read()
+          old = '&pm8916_chg {\n\tqcom,vddmax-mv = <4350>;\n\tqcom,vddsafe-mv = <4380>;\n\tqcom,vinmin-mv = <4470>;\n\tqcom,batt-hot-percentage = <35>;\n\tqcom,batt-cold-percentage = <70>;\n\tqcom,tchg-mins = <360>;\n\tstatus = "okay";\n};'
+          new = '&pm8916_chg {\n\tqcom,vddmax-mv = <4350>;\n\tqcom,vddsafe-mv = <4380>;\n\tqcom,vinmin-mv = <4470>;\n\tqcom,ibatsafe-ma = <1440>;\n\tqcom,thermal-mitigation = <1440 990 540 0>;\n\tqcom,cool-bat-decidegc = <150>;\n\tqcom,warm-bat-decidegc = <450>;\n\tqcom,cool-bat-mv = <4350>;\n\tqcom,warm-bat-mv = <4350>;\n\tqcom,ibatmax-warm-ma = <720>;\n\tqcom,ibatmax-cool-ma = <720>;\n\tqcom,batt-hot-percentage = <25>;\n\tqcom,batt-cold-percentage = <80>;\n\tqcom,tchg-mins = <512>;\n\tqcom,resume-soc = <99>;\n\tstatus = "okay";\n};'
+          assert old in s, 'pm8916_chg block not found'
+          s = s.replace(old, new, 1)
+          oldb = '&pm8916_bms {\n\tstatus = "ok";\n\tqcom,battery-data = <&qrd_batterydata>;\n};'
+          newb = '&pm8916_bms {\n\tstatus = "ok";\n\tqcom,battery-data = <&qrd_batterydata>;\n\tqcom,max-voltage-uv = <4350000>;\n\tqcom,shutdown-soc-valid-limit = <20>;\n};'
+          assert oldb in s, 'pm8916_bms block not found'
+          s = s.replace(oldb, newb, 1)
+          open(p, 'w').write(s)
+          print('bms/charger drivers + DT configured')
+          PY
+          grep -nE 'QPNP_VM_BMS|QPNP_LINEAR_CHARGER' kernel/drivers/power/supply/qcom/Kconfig kernel/drivers/power/supply/qcom/Makefile kernel/arch/arm64/configs/lineageos_a37f_defconfig
+          grep -nE 'ibatsafe|max-voltage-uv|shutdown-soc' kernel/arch/arm/boot/dts/qcom/msm8916-wt86621.dts
+
       - name: Apply memory and performance tuning (CMA 128 safe, HZ300, debug off, cpu-boost)
         run: |
           set -euxo pipefail

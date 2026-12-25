@@ -250,4 +250,51 @@ r"""		if (ci->vbus_active) {
 }""", 'ci_udc_pullup runtime pm put'),
 ])
 
+
+# 5) USB state machine: allow unplug in peripheral-only mode, wake PHY on VBUS plug, clear BSV in IRQ
+patch('kernel/drivers/usb/phy/phy-msm-usb.c', [
+(
+r"""		if (motg->pdata->mode != USB_DR_MODE_PERIPHERAL &&
+		    (!test_bit(B_SESS_VLD, &motg->inputs) ||
+		     !test_bit(ID, &motg->inputs))) {""",
+r"""		if (!test_bit(B_SESS_VLD, &motg->inputs) ||
+		    (motg->pdata->mode != USB_DR_MODE_PERIPHERAL &&
+		     !test_bit(ID, &motg->inputs))) {""", 'B_PERIPHERAL unplug works in peripheral-only mode'),
+(
+r"""	if (event)
+		set_bit(B_SESS_VLD, &motg->inputs);
+	else
+		clear_bit(B_SESS_VLD, &motg->inputs);
+
+	pr_info("msm_otg_vbus_notifier: vbus=%lu\n", event);""",
+r"""	if (event) {
+		if (!test_bit(B_SESS_VLD, &motg->inputs))
+			pm_runtime_get_sync(motg->phy.dev);
+		set_bit(B_SESS_VLD, &motg->inputs);
+	} else {
+		clear_bit(B_SESS_VLD, &motg->inputs);
+	}
+
+	pr_info("msm_otg_vbus_notifier: vbus=%lu\n", event);""", 'vbus notifier runtime get on plug'),
+(
+r"""		if (otgsc & OTGSC_BSV)
+			set_bit(B_SESS_VLD, &motg->inputs);
+		else if (motg->pdata->mode != USB_DR_MODE_PERIPHERAL)
+			clear_bit(B_SESS_VLD, &motg->inputs);""",
+r"""		if (otgsc & OTGSC_BSV)
+			set_bit(B_SESS_VLD, &motg->inputs);
+		else
+			clear_bit(B_SESS_VLD, &motg->inputs);""", 'irq BSV clear in peripheral mode'),
+])
+
+# 6) Reboot / poweroff driver config (qcom,pshold: msm-poweroff.o)
+p = 'kernel/arch/arm64/configs/lineageos_a37f_defconfig'
+lines = open(p).read().splitlines()
+for c in ['CONFIG_POWER_RESET=y', 'CONFIG_POWER_RESET_QCOM=y']:
+    key = c.split('=')[0]
+    lines = [l for l in lines if not l.startswith(key + '=') and l != '# %s is not set' % key]
+    lines.append(c)
+open(p, 'w').write('\n'.join(lines) + '\n')
+print('enabled CONFIG_POWER_RESET and CONFIG_POWER_RESET_QCOM')
+
 print('USB/FFS patches applied OK')

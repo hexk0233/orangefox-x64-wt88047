@@ -1661,7 +1661,7 @@ static int qpnp_batt_power_set_property(struct power_supply *psy,
 			if (!chip->cfg_disable_vbatdet_based_recharge)
 				qpnp_lbc_vbatdet_override(chip, OVERRIDE_0);
 
-			qpnp_lbc_charger_enable(chip, SOC, 1);
+			qpnp_lbc_charger_enable(chip, SOC | CURRENT, 1);
 			break;
 		case POWER_SUPPLY_STATUS_DISCHARGING:
 			chip->chg_done = false;
@@ -2654,12 +2654,16 @@ static irqreturn_t qpnp_lbc_usbin_valid_irq_handler(int irq, void *_chip)
 						&chip->irqs[USB_CHG_GONE]);
 				qpnp_chg_collapsible_chgr_config(chip, 1);
 			}
+			spin_lock_irqsave(&chip->ibat_change_lock, flags);
+			chip->usb_psy_ma = 500;
+			qpnp_lbc_set_appropriate_current(chip);
+			spin_unlock_irqrestore(&chip->ibat_change_lock, flags);
 			/*
 			 * Enable SOC based charging to make sure
 			 * charging gets enabled on USB insertion
 			 * irrespective of battery SOC above resume_soc.
 			 */
-			qpnp_lbc_charger_enable(chip, SOC, 1);
+			qpnp_lbc_charger_enable(chip, SOC | CURRENT, 1);
 		}
 
 		pr_debug("Updating usb_psy PRESENT property\n");
@@ -2852,7 +2856,7 @@ static irqreturn_t qpnp_lbc_vbatdet_lo_irq_handler(int irq, void *_chip)
 	 * Battery has fallen below the vbatdet threshold and it is
 	 * time to resume charging.
 	 */
-	rc = qpnp_lbc_charger_enable(chip, SOC, 1);
+	rc = qpnp_lbc_charger_enable(chip, SOC | CURRENT, 1);
 	if (rc)
 		pr_err("Failed to enable charging\n");
 

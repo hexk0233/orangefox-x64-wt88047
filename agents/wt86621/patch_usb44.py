@@ -45,7 +45,10 @@ static void android_work""", 'ffs_closed_callback disables gadget'),
 
 \tschedule_work(&dev->work);""", 'android_enable no fake connected'),
 (
-"""static int android_bind_config(struct usb_configuration *c)""",
+"""static int android_bind_config(struct usb_configuration *c)
+{
+	struct android_dev *dev = g_android_dev;
+	char *buf, *name;""",
 """static int (*composite_setup_func)(struct usb_gadget *gadget,
 \t\t\t\t   const struct usb_ctrlrequest *c);
 
@@ -75,7 +78,10 @@ static int android_setup(struct usb_gadget *gadget,
 \treturn value;
 }
 
-static int android_bind_config(struct usb_configuration *c)""", 'android_setup wrapper'),
+static int android_bind_config(struct usb_configuration *c)
+{
+	struct android_dev *dev = g_android_dev;
+	char *buf, *name;""", 'android_setup wrapper'),
 (
 """\tplatform_set_drvdata(pdev, dev);
 \tpr_info("android_usb: registered successfully\\n");""",

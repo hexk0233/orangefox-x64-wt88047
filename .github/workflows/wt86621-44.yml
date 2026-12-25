@@ -225,6 +225,8 @@ jobs:
           setopt('KALLSYMS_ALL', 'y')
           setopt('RCU_FAST_NO_HZ', 'y')
           setopt('WQ_POWER_EFFICIENT_DEFAULT', 'y')
+          setopt('SCHED_DEBUG', 'y')
+          setopt('SCHED_CORE_CTL', 'y')
           open(p, 'w').write('\n'.join(lines) + '\n')
           # cpu-boost: enable input boost by default (Reborn has scheduler input boost)
           cb = 'kernel/drivers/cpufreq/cpu-boost.c'
@@ -261,11 +263,14 @@ jobs:
                   s = s.replace('# CONFIG_%s is not set' % k, line)
                   if line not in s:
                       s += line + '\n'
-          import re as _re
+          import re as _re, os as _os
+          _run = _os.environ.get('GITHUB_RUN_NUMBER', 'local')
+          _sha = _os.environ.get('GITHUB_SHA', 'nosha')[:7]
+          _tag = 'a1-44-r%s-%s' % (_run, _sha)
           s = _re.sub(r'^CONFIG_LOCALVERSION=.*\n', '', s, flags=_re.M)
-          s = 'CONFIG_LOCALVERSION="-a1-clean-wifi2"\n' + s
+          s = 'CONFIG_LOCALVERSION="-%s"\n' % _tag + s
           open(p, 'w').write(s)
-          print('prima wlan wired')
+          print('prima wlan wired, A1_BUILD_TAG=' + _tag)
           PY
           grep -n 'CONFIG_LOCALVERSION' kernel/arch/arm64/configs/lineageos_a37f_defconfig
           grep -n 'prima/Kconfig' kernel/drivers/staging/Kconfig

@@ -225,8 +225,13 @@ r"""	pr_info("ci_udc_pullup: is_on=%d, usb_phy=%p\n", is_on, ci->usb_phy);
 		pr_info("ci_udc_pullup: vbus inactive, defer pullup");
 		return 0;
 	}
+	if (!is_on && !ci->vbus_active) {
+		pr_info("ci_udc_pullup: already disconnected, skip");
+		return 0;
+	}
 
-	pm_runtime_get_sync(&ci->gadget.dev);
+	if (is_on)
+		pm_runtime_get_sync(&ci->gadget.dev);
 
 	if (is_on) {
 		ci_hdrc_enter_lpm(ci, false);""", 'ci_udc_pullup defer without VBUS'),
@@ -245,7 +250,8 @@ r"""		if (ci->vbus_active) {
 		}
 	}
 
-	pm_runtime_put_sync(&ci->gadget.dev);
+	if (is_on)
+		pm_runtime_put_sync(&ci->gadget.dev);
 	return 0;
 }""", 'ci_udc_pullup runtime pm put'),
 ])
@@ -267,13 +273,10 @@ r"""	if (event)
 		clear_bit(B_SESS_VLD, &motg->inputs);
 
 	pr_info("msm_otg_vbus_notifier: vbus=%lu\n", event);""",
-r"""	if (event) {
-		if (!test_bit(B_SESS_VLD, &motg->inputs))
-			pm_runtime_get_sync(motg->phy.dev);
+r"""	if (event)
 		set_bit(B_SESS_VLD, &motg->inputs);
-	} else {
+	else
 		clear_bit(B_SESS_VLD, &motg->inputs);
-	}
 
 	pr_info("msm_otg_vbus_notifier: vbus=%lu\n", event);""", 'vbus notifier runtime get on plug'),
 (
@@ -285,6 +288,68 @@ r"""		if (otgsc & OTGSC_BSV)
 			set_bit(B_SESS_VLD, &motg->inputs);
 		else
 			clear_bit(B_SESS_VLD, &motg->inputs);""", 'irq BSV clear in peripheral mode'),
+])
+
+# 5b) Charger type detection + notify qpnp-linear-charger usb power_supply
+patch('kernel/drivers/usb/phy/phy-msm-usb.c', [
+(
+"""static void msm_otg_notify_charger(struct msm_otg *motg, unsigned mA)
+{
+	if (motg->cur_power == mA)
+		return;
+
+	/* TODO: Notify PMIC about available current */
+	dev_info(motg->phy.dev, "Avail curr from USB = %u\\n", mA);
+	motg->cur_power = mA;
+}""",
+"""static void msm_otg_notify_charger(struct msm_otg *motg, unsigned mA)
+{
+	int ptype = POWER_SUPPLY_TYPE_UNKNOWN;
+	union power_supply_propval val;
+	struct power_supply *psy;
+
+	switch (motg->chg_type) {
+	case USB_SDP_CHARGER:
+		ptype = POWER_SUPPLY_TYPE_USB;
+		break;
+	case USB_CDP_CHARGER:
+		ptype = POWER_SUPPLY_TYPE_USB_CDP;
+		break;
+	case USB_DCP_CHARGER:
+		ptype = POWER_SUPPLY_TYPE_USB_DCP;
+		break;
+	default:
+		ptype = POWER_SUPPLY_TYPE_UNKNOWN;
+		break;
+	}
+
+	if (motg->cur_power == mA)
+		return;
+
+	dev_info(motg->phy.dev, "Avail curr from USB = %u type=%d\\n", mA, ptype);
+	psy = power_supply_get_by_name("usb");
+	if (psy) {
+		val.intval = ptype;
+		power_supply_set_property(psy, POWER_SUPPLY_PROP_REAL_TYPE, &val);
+		if (mA > 0) {
+			val.intval = mA * 1000;
+			power_supply_set_property(psy, POWER_SUPPLY_PROP_CURRENT_MAX, &val);
+		}
+		power_supply_put(psy);
+	}
+	motg->cur_power = mA;
+}""", 'notify charger type/current to linear charger'),
+(
+"""			case USB_CHG_STATE_UNDEFINED:
+				motg->chg_type = USB_SDP_CHARGER;
+				motg->chg_state = USB_CHG_STATE_DETECTED;
+				msm_otg_notify_charger(motg, IUNIT);
+				msm_otg_start_peripheral(otg->usb_phy, 1);
+				otg->state = OTG_STATE_B_PERIPHERAL;
+				break;""",
+"""			case USB_CHG_STATE_UNDEFINED:
+				msm_chg_detect_work(&motg->chg_work.work);
+				return;""", 'start charger type detection work'),
 ])
 
 # 6) Reboot / poweroff driver config (qcom,pshold: msm-poweroff.o)

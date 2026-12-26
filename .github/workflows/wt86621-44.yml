@@ -207,6 +207,9 @@ jobs:
           s = open(p).read()
           s = s.replace('power_supply_unregister(chip->usb_psy);', 'if (!IS_ERR_OR_NULL(chip->usb_psy)) power_supply_unregister(chip->usb_psy);')
           s = s.replace('power_supply_unregister(chip->batt_psy);', 'if (!IS_ERR_OR_NULL(chip->batt_psy)) power_supply_unregister(chip->batt_psy);')
+          anchor_c = 'static void qpnp_lbc_set_current(struct qpnp_lbc_chip *chip, int current_ma)\n{\n'
+          assert s.count(anchor_c) == 1, 'set_current anchor'
+          s = s.replace(anchor_c, anchor_c + '\tif (chip->cfg_safe_current > 0 &&\n\t\t\tcurrent_ma > chip->cfg_safe_current)\n\t\tcurrent_ma = chip->cfg_safe_current;\n\n', 1)
           open(p, 'w').write(s)
           p = 'kernel/drivers/usb/phy/phy-msm-usb.c'
           s = open(p).read()

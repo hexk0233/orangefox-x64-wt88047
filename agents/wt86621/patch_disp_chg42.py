@@ -40,27 +40,8 @@ patch('kernel/drivers/usb/phy/phy-msm-usb.c', [
 \t}""", 'resume exits PHY retention (set PHY_RETEN)'),
 ])
 
-# 2) Clamp USB charging current to the DT ibatsafe-ma value.  BC1.2 DCP uses
-#    IDEV_CHG_MAX (1500mA) while A1's charger safety limit is 1440mA.
-patch('kernel/drivers/power/supply/qcom/qpnp-linear-charger.c', [
-(
-"""static void qpnp_lbc_set_current(struct qpnp_lbc_chip *chip, int current_ma)
-{
-\tpr_debug("USB present=%d current_ma=%dmA\\n", chip->usb_present,
-\t\t\t\t\t\tcurrent_ma);
-
-\tif (current_ma <= 2 && get_prop_batt_present(chip)) {""",
-"""static void qpnp_lbc_set_current(struct qpnp_lbc_chip *chip, int current_ma)
-{
-\tpr_debug("USB present=%d current_ma=%dmA\\n", chip->usb_present,
-\t\t\t\t\t\tcurrent_ma);
-
-\tif (chip->cfg_safe_current > 0 && current_ma > chip->cfg_safe_current)
-\t\tcurrent_ma = chip->cfg_safe_current;
-
-\tif (current_ma <= 2 && get_prop_batt_present(chip)) {""",
-'clamp USB current to ibatsafe-ma'),
-])
+# (charger current clamp is applied later in the workflow BMS step, after
+#  qpnp-linear-charger.c has been copied into the tree)
 
 # 3) Display wake fixes:
 #    a) continuous-splash flag skipped the real panel reset sequence on every

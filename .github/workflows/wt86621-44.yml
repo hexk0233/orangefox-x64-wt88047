@@ -52,6 +52,11 @@ jobs:
           set -euxo pipefail
           python3 agents/wt86621/patch_charge_bc12.py
 
+      - name: Fix USB PHY retention, charger clamp, DSI wake/reset
+        run: |
+          set -euxo pipefail
+          python3 agents/wt86621/patch_disp_chg42.py
+
       - name: Add A1 DTS to 4.4 tree
         run: |
           set -euxo pipefail
